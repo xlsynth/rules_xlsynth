@@ -4,9 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-revision=54cae153e5b4f47620f5e7770840d01a929dbfcc
+revision=7c8273694fae15ff33af52a98265969a3596937c
 # Hash the Git archive independently of the server's gzip settings.
-archive_sha256=e713533199cfcf7ffafadc8fd8061b915cb00eae7e13376419d1aacbabfc78ca
+archive_sha256=4216def3bd809eb51e8e90baed42a7dac48510be4dfcf8223a6f7fef67446926
 work=$(mktemp -d)
 deps=rules-xlsynth-bx-deps:${work##*/}
 test_image=rules-xlsynth-bx-test:${work##*/}
