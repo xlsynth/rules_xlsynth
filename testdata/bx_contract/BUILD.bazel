@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@rules_xlsynth//:rules.bzl", "block_ir_to_sv", "bx_extern_to_lean", "bx_library", "bx_to_ir", "bx_verify_link")
+
+bx_library(
+    name = "caller",
+    srcs = ["caller.bx"],
+)
+
+bx_library(
+    name = "implementation",
+    srcs = ["delay.bx"],
+)
+
+bx_to_ir(
+    name = "candidate",
+    lib = ":implementation",
+    tags = ["manual"],
+    top = "delay",
+)
+
+# Both commands read the declaration in caller.bx. Select a toolchain with
+# the contract commands and Lean before running the manual targets.
+CALLER = ":caller"
+
+CHILD = "delay"
+
+CLOCK_RESET = "sync_high_v1"
+
+bx_extern_to_lean(
+    name = "interface",
+    clock_reset = CLOCK_RESET,
+    extern = CHILD,
+    lib = CALLER,
+    tags = ["manual"],
+)
+
+bx_verify_link(
+    name = "checked",
+    clock_reset = CLOCK_RESET,
+    extern = CHILD,
+    lib = CALLER,
+    link_ir = ":candidate",
+    proof = "proof/Proof.lean",
+    proof_srcs = ["proof/Delay/Correct.lean"],
+    spec = "spec/Spec.lean",
+    spec_srcs = ["spec/Delay/Expected.lean"],
+    tags = ["manual"],
+)
+
+block_ir_to_sv(
+    name = "rtl",
+    ir = ":checked",
+    tags = ["manual"],
+)
+
+# For this example, checking must preserve the ordinary linked package.
+bx_to_ir(
+    name = "ordinary",
+    lib = CALLER,
+    link_ir = ":candidate",
+    tags = ["manual"],
+    top = "caller",
+)
+
+diff_test(
+    name = "checked_package_test",
+    file1 = ":ordinary",
+    file2 = ":checked",
+    tags = ["manual"],
+)
