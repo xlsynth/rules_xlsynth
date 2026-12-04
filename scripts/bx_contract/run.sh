@@ -4,9 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-revision=7c8273694fae15ff33af52a98265969a3596937c
+revision=c07d9721733a46434b308c0fef12395a2e44e222
 # Hash the Git archive independently of the server's gzip settings.
-archive_sha256=4216def3bd809eb51e8e90baed42a7dac48510be4dfcf8223a6f7fef67446926
+archive_sha256=c1ea165948c316cfcb56333ec1c340f1daa8413d3e3d8246161d6746f28b1db8
 work=$(mktemp -d)
 deps=rules-xlsynth-bx-deps:${work##*/}
 test_image=rules-xlsynth-bx-test:${work##*/}
@@ -22,8 +22,8 @@ echo "$archive_sha256  $work/source.tar" | sha256sum -c -
 mkdir "$work/source"
 tar -xf "$work/source.tar" --strip-components=1 -C "$work/source"
 
-# Fetches may need the system trust store behind a TLS proxy. The downloads
-# remain pinned. Neither the trust store nor host files are mounted at test time.
+# Fetches may need the system trust store behind a TLS proxy.
+# Neither the trust store nor host files are mounted at test time.
 trust=()
 if [[ -f /etc/ssl/certs/ca-certificates.crt ]]; then
     trust+=(--secret id=ca_bundle,src=/etc/ssl/certs/ca-certificates.crt)

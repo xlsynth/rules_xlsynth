@@ -481,11 +481,13 @@ the translation to SystemVerilog separately.
 
 To run the example on Linux x86-64 with Docker BuildKit, Bash and curl,
 run `bash scripts/bx_contract/run.sh` from the repository root. This is
-the same check that CI runs. It fetches the [pinned driver source](scripts/bx_contract/run.sh)
-and its locked build dependencies, XLS 0.65.2, Lean 4.34.1, Bazel 9.1.0
-and a snapshot of the Bazel Central Registry. It builds the driver offline,
-removes the driver source tree, then runs the proof and cache tests without
-network access using the installed tools. Missing tools fail the check.
+the same check that CI runs. The script pins the [driver source](scripts/bx_contract/run.sh),
+XLS 0.65.2, Lean 4.34.1, Bazel 9.1.0 and a snapshot of the Bazel Central
+Registry. Cargo resolves Rust dependencies when Docker prepares the image.
+A fresh image can select newer compatible crate versions for the same driver
+revision. Docker uses the generated lockfile to build the driver offline,
+removes the driver source tree and fetches the Bazel dependencies. The proof
+and cache tests run without network access. Missing tools fail the check.
 
 For your own build, select a bundle with that driver and a
 [Lean installation](#lean-equivalence-tests-for-dslx-and-xls-ir-functions)
