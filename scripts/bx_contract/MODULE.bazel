@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Paths inside the test image. The caller builds the driver offline.
+module(name = "bx_contract_test")
+
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
+bazel_dep(name = "rules_xlsynth", version = "0.0.0")
+local_path_override(
+    module_name = "rules_xlsynth",
+    path = "/rules",
+)
+
+xls = use_extension("@rules_xlsynth//:extensions.bzl", "xls")
+xls.toolchain(
+    name = "checked_xls",
+    artifact_source = "local_paths",
+    installed_lean_root_prefix = "/opt/lean-versions",
+    lean_version = "4.34.1",
+    local_driver_path = "/opt/xlsynth-driver",
+    local_dslx_stdlib_path = "/opt/xls/xls/dslx/stdlib",
+    local_libxls_path = "/opt/xls/libxls.so",
+    local_tools_path = "/opt/xls",
+)
+use_repo(xls, "checked_xls_toolchain")
+
+register_toolchains("@checked_xls_toolchain//:all")

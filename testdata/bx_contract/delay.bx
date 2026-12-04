@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+
+pub block delay(clk, x: u8) -> u8 {
+    reg stored: u8 = u8:0;
+    stored := x;
+    stored
+}

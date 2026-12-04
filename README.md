@@ -469,6 +469,105 @@ package has no marked top block. Set `lower_ir = True` to inline function calls
 and maps and unroll counted loops before emission. `bx_to_sv` enables this
 lowering by default.
 
+### Check a direct BX child's Lean contract
+
+`bx_verify_link` makes `<name>.block.ir` available after Lean accepts the
+proof for the linked child or Bazel reuses a successful check. Pass this
+target to `block_ir_to_sv` with `top` unset and `lower_ir` false (the defaults)
+to use the exact package and its selected top. The proof covers the child.
+If `Spec.Holds` assumes anything about the inputs, check separately that
+the caller meets those assumptions. Also check the caller's wiring and
+the translation to SystemVerilog separately.
+
+To run the example on Linux x86-64 with Docker BuildKit, Bash and curl,
+run `bash scripts/bx_contract/run.sh` from the repository root. This is
+the same check that CI runs. The script pins the [driver source](scripts/bx_contract/run.sh),
+XLS 0.65.2, Lean 4.34.1, Bazel 9.1.0 and a snapshot of the Bazel Central
+Registry. Cargo resolves Rust dependencies when Docker prepares the image.
+A fresh image can select newer compatible crate versions for the same driver
+revision. Docker uses the generated lockfile to build the driver offline,
+removes the driver source tree and fetches the Bazel dependencies. The proof
+and cache tests run without network access. Missing tools fail the check.
+
+For your own build, select a bundle with that driver and a
+[Lean installation](#lean-equivalence-tests-for-dslx-and-xls-ir-functions)
+through the registered toolchain or `xls_bundle`. See the
+[example module](scripts/bx_contract/MODULE.bazel) for the paths inside
+the test image. The default 0.83.0 driver predates `bx-extern-to-lean`
+and `bx-verify-link`. The netlist tests keep their own driver pin.
+Use trusted sources, tools and cache writers. Lean can execute code and
+the result depends on faithful translation from the linked IR.
+
+For `local_paths`, point the toolchain at a fixed installation. Use a new
+path when replacing the runtime so Bazel stages the new files. On Linux,
+link a local driver against `libxls.so`, the name used in the staged bundle.
+
+In the [delay example](testdata/bx_contract/BUILD.bazel), the child must return
+zero on the first cycle after reset and the previous input on every later
+cycle. Keep the caller's BX declaration, reset convention and specification
+fixed when trying different implementations and proofs.
+
+```starlark
+load("@rules_xlsynth//:rules.bzl", "block_ir_to_sv", "bx_extern_to_lean", "bx_verify_link")
+
+CALLER = ":caller"
+CHILD = "delay"
+CLOCK_RESET = "sync_high_v1"
+
+bx_extern_to_lean(
+    name = "interface",
+    lib = CALLER,
+    extern = CHILD,
+    clock_reset = CLOCK_RESET,
+)
+
+bx_verify_link(
+    name = "checked",
+    lib = CALLER,
+    extern = CHILD,
+    clock_reset = CLOCK_RESET,
+    link_ir = ":candidate",
+    spec = "spec/Spec.lean",
+    spec_srcs = ["spec/Delay/Expected.lean"],
+    proof = "proof/Proof.lean",
+    proof_srcs = ["proof/Delay/Correct.lean"],
+)
+
+block_ir_to_sv(name = "rtl", ir = ":checked")
+```
+
+Build `:interface` to get `interface/Interface.lean` before choosing an
+implementation. Under `sync_high_v1`, the child starts in an arbitrary state
+and takes one synchronous reset cycle with reset high and arbitrary inputs.
+The contract ignores that cycle's outputs and observes subsequent cycles
+with reset held low. Write `Spec.Holds` using the public pins. Supply the
+candidate via `link_ir` as for `bx_to_ir` and prove
+`Proof.satisfies : Target.Satisfies`.
+
+Declare all BX and DSLX imports in the library. The contract rules reject
+absolute search paths and paths above the workspace. Use `external/<repository>`
+to search a declared external dependency.
+
+List all local Lean helper modules, including indirect imports, in `spec_srcs` or
+`proof_srcs`. Place each helper relative to the directory containing its
+entry file (`Spec.lean` or `Proof.lean`), following its Lean module path.
+Verification stages only the declared sources and generates the interface
+again from the actual caller.
+
+Bazel can reuse a successful verification when the caller and its imports,
+implementation IR, specification, proof, tools and options stay the same.
+For example, rebuilding `:rtl` with a different emitted module name can reuse
+`:checked`. Changing the expected reset value in `spec/Delay/Expected.lean`
+requires another check and makes this proof fail.
+
+The [integration test](scripts/bx_contract/check.py) starts with empty
+build caches. It checks that Lean ran and that the RTL action consumed the
+checked package by path and digest. It repeats the build, deletes the IR
+and requests it again to verify byte-for-byte restoration from the disk
+cache. The RTL build must fail if the expected reset value changes, the
+circuit resets to one or Lean rejects a proof step. Consume outputs only
+after a successful build.
+
 ### `bx_to_gv` - map BX to a gate-level netlist
 
 `bx_to_gv` accepts the same compilation attributes as `bx_to_ir` and

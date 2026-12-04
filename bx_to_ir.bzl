@@ -9,18 +9,11 @@ load(":bx_toolchain.bzl", "require_bx_toolchain", "run_bx_driver")
 load(":ir_provider.bzl", "IrInfo")
 load(":xls_toolchain.bzl", "XlsArtifactBundleInfo", "get_selected_driver_toolchain")
 
-BX_SOURCE_ATTRS = {
+BX_LIBRARY_ATTRS = {
     "lib": attr.label(
         doc = "BX library containing the root module.",
         providers = [BxInfo],
         mandatory = True,
-    ),
-    "link_ir": attr.label(
-        doc = "Optional IR package providing BX extern declarations. An IrInfo target supplies its unoptimized package.",
-        allow_files = [".ir"],
-    ),
-    "reset_active_low": attr.bool(
-        doc = "Use active-low reset throughout the compiled block hierarchy.",
     ),
     "warnings_as_errors": attr.bool(
         doc = "Treat BX warnings as compilation errors.",
@@ -31,6 +24,17 @@ BX_SOURCE_ATTRS = {
         providers = [XlsArtifactBundleInfo],
     ),
 }
+
+BX_SOURCE_ATTRS = dict(
+    BX_LIBRARY_ATTRS,
+    link_ir = attr.label(
+        doc = "Optional IR package providing BX extern declarations. An IrInfo target supplies its unoptimized package.",
+        allow_files = [".ir"],
+    ),
+    reset_active_low = attr.bool(
+        doc = "Use active-low reset throughout the compiled block hierarchy.",
+    ),
+)
 
 BX_COMPILE_ATTRS = dict(
     BX_SOURCE_ATTRS,
@@ -89,7 +93,7 @@ def get_bx_source_input(ctx, toolchain, runfiles = False):
     """Returns the declared inputs and shared driver arguments for a BX design.
 
     Args:
-        ctx: Rule context with BX_SOURCE_ATTRS.
+        ctx: Rule context with BX_LIBRARY_ATTRS and optional reset_active_low and link_ir.
         toolchain: Selected XLS driver toolchain.
         runfiles: Use paths relative to the workspace runfiles directory.
 
@@ -125,9 +129,9 @@ def get_bx_source_input(ctx, toolchain, runfiles = False):
         arguments.append("--dslx-stdlib-path=" + toolchain.dslx_stdlib.short_path)
     else:
         path_arguments["--dslx-stdlib-path"] = toolchain.dslx_stdlib
-    if ctx.attr.reset_active_low:
+    if getattr(ctx.attr, "reset_active_low", False):
         arguments.append("--reset-active-low")
-    if ctx.attr.link_ir:
+    if getattr(ctx.attr, "link_ir", None):
         link_ir = _link_ir_file(ctx)
         if runfiles:
             arguments.append("--link-ir=" + link_ir.short_path)

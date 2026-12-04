@@ -45,6 +45,42 @@ def bx_runtime_env(library_path):
 def _shell_execroot_path(path):
     return '"$execroot/"' + shell.quote(path)
 
+def prepare_bx_driver(ctx, toolchain, command, dslx_path, path_arguments, working_directory):
+    """Prepare a BX driver invocation for a shell action.
+
+    Args:
+      ctx: Rule context.
+      toolchain: Selected XLS toolchain.
+      command: Driver subcommand used to name the toolchain file.
+      dslx_path: Search roots relative to the working directory.
+      path_arguments: Driver flags mapped to files in the execroot.
+      working_directory: Optional working directory relative to the execroot.
+
+    Returns:
+      A struct with tool inputs, shell setup defining $execroot, and a driver
+      invocation that takes the subcommand and its arguments from "$@".
+    """
+    toolchain_file = declare_xls_toolchain_toml(ctx, name = command, toolchain = toolchain, dslx_path = dslx_path)
+
+    # Set the loader paths after Bazel's macOS sandbox launcher, which can
+    # strip DYLD_LIBRARY_PATH before the action starts.
+    env = bx_runtime_env(_shell_execroot_path(toolchain.runtime_library_path))
+    env["XLSYNTH_TOOLS"] = _shell_execroot_path(toolchain.tools_path)
+    script = ["set -e", 'execroot="$PWD"']
+    script.extend(["export " + name + "=" + value for name, value in env.items()])
+    if working_directory:
+        script.append("cd " + _shell_execroot_path(working_directory))
+    driver = " ".join([
+        _shell_execroot_path(toolchain.driver_path),
+        "--toolchain=" + _shell_execroot_path(toolchain_file.path),
+        '"$@"',
+    ] + [flag + "=" + _shell_execroot_path(file.path) for flag, file in path_arguments.items()])
+    return struct(
+        inputs = [toolchain_file] + get_driver_artifact_inputs(toolchain),
+        setup = "\n".join(script),
+        driver = driver,
+    )
+
 def run_bx_driver(
         ctx,
         toolchain,
@@ -73,34 +109,17 @@ def run_bx_driver(
       path_arguments: Driver options mapped to input files in the execroot.
       working_directory: Optional directory relative to the execroot for import resolution.
     """
-    toolchain_file = declare_xls_toolchain_toml(ctx, name = command, toolchain = toolchain, dslx_path = dslx_path)
-    inputs = inputs + [toolchain_file] + get_driver_artifact_inputs(toolchain)
-    arguments = [command] + arguments
     files = dict(path_arguments)
     if output_flag:
         files[output_flag] = output
-
-    # Set the loader paths after Bazel's macOS sandbox launcher, which can
-    # strip DYLD_LIBRARY_PATH before the action starts.
-    env = bx_runtime_env(_shell_execroot_path(toolchain.runtime_library_path))
-    env["XLSYNTH_TOOLS"] = _shell_execroot_path(toolchain.tools_path)
-    script = ["set -e", 'execroot="$PWD"']
-    script.extend(["export " + name + "=" + value for name, value in env.items()])
-    if working_directory:
-        script.append("cd " + _shell_execroot_path(working_directory))
-    driver = " ".join([
-        "exec",
-        _shell_execroot_path(toolchain.driver_path),
-        "--toolchain=" + _shell_execroot_path(toolchain_file.path),
-        '"$@"',
-    ] + [flag + "=" + _shell_execroot_path(file.path) for flag, file in files.items()])
+    action = prepare_bx_driver(ctx, toolchain, command, dslx_path, files, working_directory)
+    driver = action.driver
     if not output_flag:
         driver += " > " + _shell_execroot_path(output.path)
-    script.append(driver)
     ctx.actions.run_shell(
-        inputs = inputs,
+        inputs = inputs + action.inputs,
         outputs = [output],
-        arguments = arguments,
-        command = "\n".join(script),
+        arguments = [command] + arguments,
+        command = action.setup + "\nexec " + driver,
         mnemonic = mnemonic,
     )

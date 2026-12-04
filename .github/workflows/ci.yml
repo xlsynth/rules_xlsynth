@@ -135,6 +135,17 @@ jobs:
             //compatibility:older_release_pipeline_test //dslx_to_ir_tests:conversion_tests
       - *save_cache
 
+  bx_contract:
+    name: Check the linked BX block with Lean
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/bx_contract/run.sh
+
   netlist_lean:
     name: Audit netlist equivalence proofs
     runs-on: ubuntu-24.04
