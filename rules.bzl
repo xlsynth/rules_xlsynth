@@ -2,7 +2,13 @@
 
 load(":block_ir_provider.bzl", _BlockIrInfo = "BlockIrInfo")
 load(":block_ir_to_sv.bzl", _block_ir_to_sv = "block_ir_to_sv")
-load(":bx_contract.bzl", _bx_extern_to_lean = "bx_extern_to_lean", _bx_verify_link = "bx_verify_link")
+load(
+    ":bx_contract.bzl",
+    _bx_extern_to_lean = "bx_extern_to_lean",
+    _bx_verified_link = "bx_verified_link",
+    _bx_verify_ir = "bx_verify_ir",
+    _verified_block_ir_to_sv = "verified_block_ir_to_sv",
+)
 load(":bx_provider.bzl", _BxInfo = "BxInfo", _bx_library = "bx_library")
 load(
     ":bx_test.bzl",
@@ -73,7 +79,9 @@ bx_test = _bx_test
 bx_to_gv = _bx_to_gv
 bx_to_ir = _bx_to_ir
 bx_to_sv = _bx_to_sv
-bx_verify_link = _bx_verify_link
+bx_verified_link = _bx_verified_link
+bx_verify_ir = _bx_verify_ir
+verified_block_ir_to_sv = _verified_block_ir_to_sv
 DslxInfo = _DslxInfo
 DslxSelectedToolchainInfo = _DslxSelectedToolchainInfo
 dslx_lean_equiv_test = _dslx_lean_equiv_test

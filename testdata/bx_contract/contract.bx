@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
+use testdata::bx_contract::protocol;
+
+extern block delay(clk, rst, op: protocol::GrantKind, x: u2) -> u2;

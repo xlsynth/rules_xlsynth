@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-extern block delay(clk, rst, x: u8) -> u8;
+use testdata::bx_contract::protocol;
 
-pub block caller(clk, x: u8) -> u8 {
-    let result = delay(x);
+extern block delay(clk, rst, op: protocol::GrantKind, x: u2) -> u2;
+
+pub block caller(clk, op: protocol::GrantKind, x: u2) -> u2 {
+    let result = delay(op, x);
     result
 }

@@ -136,15 +136,29 @@ jobs:
       - *save_cache
 
   bx_contract:
-    name: Check the linked BX block with Lean
+    name: Verify a BX child and check both callers
     runs-on: ubuntu-24.04
+    container: ubuntu:20.04
+    env: *source_environment
     permissions:
       contents: read
+    defaults:
+      run:
+        shell: bash
     steps:
+      - *focal_setup
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: bash scripts/bx_contract/run.sh
+      - *source_setup
+      - *setup_bazel
+      - *prepare_cache
+      - *restore_cache
+      - name: Check proof reuse, invalidation and verified RTL
+        run: |
+          export RULES_XLSYNTH_TEST_BAZEL_FLAGS="--sandbox_writable_path=$SCCACHE_DIR"
+          python3 scripts/bx_contract/check.py -v
+      - *save_cache
 
   netlist_lean:
     name: Audit netlist equivalence proofs

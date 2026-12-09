@@ -1,47 +1,49 @@
 # SPDX-License-Identifier: Apache-2.0
 
-load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@rules_xlsynth//:rules.bzl", "block_ir_to_sv", "bx_extern_to_lean", "bx_library", "bx_to_ir", "bx_verify_link")
+load(
+    "@rules_xlsynth//:rules.bzl",
+    "bx_extern_to_lean",
+    "bx_library",
+    "bx_to_ir",
+    "bx_verified_link",
+    "bx_verify_ir",
+    "dslx_library",
+    "verified_block_ir_to_sv",
+)
 
-bx_library(
-    name = "caller",
-    srcs = ["caller.bx"],
+dslx_library(
+    name = "protocol",
+    srcs = ["protocol.x"],
 )
 
 bx_library(
-    name = "implementation",
-    srcs = ["delay.bx"],
+    name = "declaration",
+    srcs = ["contract.bx"],
+    dslx_deps = [":protocol"],
 )
-
-bx_to_ir(
-    name = "candidate",
-    lib = ":implementation",
-    tags = ["manual"],
-    top = "delay",
-)
-
-# Both commands read the declaration in caller.bx. Select a toolchain with
-# the contract commands and Lean before running the manual targets.
-CALLER = ":caller"
 
 CHILD = "delay"
 
 CLOCK_RESET = "sync_high_v1"
 
+CONTRACT_MODULE = "testdata.bx_contract.contract"
+
 bx_extern_to_lean(
     name = "interface",
     clock_reset = CLOCK_RESET,
     extern = CHILD,
-    lib = CALLER,
+    lib = ":declaration",
+    module_name = CONTRACT_MODULE,
     tags = ["manual"],
 )
 
-bx_verify_link(
-    name = "checked",
+bx_verify_ir(
+    name = "verified_delay",
     clock_reset = CLOCK_RESET,
     extern = CHILD,
-    lib = CALLER,
-    link_ir = ":candidate",
+    lib = ":declaration",
+    link_ir = "delay.ir",
+    module_name = CONTRACT_MODULE,
     proof = "proof/Proof.lean",
     proof_srcs = ["proof/Delay/Correct.lean"],
     spec = "spec/Spec.lean",
@@ -49,24 +51,53 @@ bx_verify_link(
     tags = ["manual"],
 )
 
-block_ir_to_sv(
+bx_library(
+    name = "caller",
+    srcs = ["caller.bx"],
+    dslx_deps = [":protocol"],
+)
+
+bx_verified_link(
+    name = "checked",
+    lib = ":caller",
+    module_name = "testdata.bx_contract.caller",
+    tags = ["manual"],
+    top = "caller",
+    verified = ":verified_delay",
+)
+
+verified_block_ir_to_sv(
     name = "rtl",
     ir = ":checked",
     tags = ["manual"],
 )
 
-# For this example, checking must preserve the ordinary linked package.
-bx_to_ir(
-    name = "ordinary",
-    lib = CALLER,
-    link_ir = ":candidate",
-    tags = ["manual"],
-    top = "caller",
+bx_library(
+    name = "second",
+    srcs = ["second.bx"],
+    dslx_deps = [":protocol"],
 )
 
-diff_test(
-    name = "checked_package_test",
-    file1 = ":ordinary",
-    file2 = ":checked",
+bx_verified_link(
+    name = "second_checked",
+    lib = ":second",
+    module_name = "testdata.bx_contract.second",
     tags = ["manual"],
+    top = "second",
+    verified = ":verified_delay",
+)
+
+verified_block_ir_to_sv(
+    name = "second_rtl",
+    ir = ":second_checked",
+    tags = ["manual"],
+)
+
+# The physical linker can still accept a caller with stale enum codes.
+bx_to_ir(
+    name = "ordinary",
+    lib = ":caller",
+    link_ir = "delay.ir",
+    tags = ["manual"],
+    top = "caller",
 )
