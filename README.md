@@ -499,7 +499,6 @@ declared external dependency.
 load("@rules_xlsynth//:rules.bzl", "bx_extern_to_lean", "bx_verified_link", "bx_verify_ir", "verified_block_ir_to_sv")
 
 CHILD = "delay"
-CLOCK_RESET = "sync_high_v1"
 CONTRACT_MODULE = "testdata.bx_contract.contract"
 
 bx_extern_to_lean(
@@ -507,7 +506,6 @@ bx_extern_to_lean(
     lib = ":declaration",
     module_name = CONTRACT_MODULE,
     extern = CHILD,
-    clock_reset = CLOCK_RESET,
 )
 
 bx_verify_ir(
@@ -515,7 +513,6 @@ bx_verify_ir(
     lib = ":declaration",
     module_name = CONTRACT_MODULE,
     extern = CHILD,
-    clock_reset = CLOCK_RESET,
     link_ir = "delay.ir",
     spec = "spec/Spec.lean",
     spec_srcs = ["spec/Delay/Expected.lean"],
@@ -534,7 +531,9 @@ bx_verified_link(
 verified_block_ir_to_sv(name = "rtl", ir = ":checked")
 ```
 
-Under `sync_high_v1`, the child starts with arbitrary register values and
+`bx_verify_ir` reads the child's reset from `link_ir` and requires it to be
+synchronous and active high. Under the `sync_high_v1` proof convention,
+the child starts with arbitrary register values and
 takes one synchronous reset edge with reset high and arbitrary inputs.
 The contract observes subsequent cycles with reset held low. Define
 `Spec.Holds` on the public pins and prove

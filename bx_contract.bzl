@@ -12,7 +12,6 @@ load(":xls_toolchain.bzl", "get_selected_driver_toolchain", "require_lean_toolch
 _VerifiedBxIrInfo = provider(
     doc = "One verified child and the exact implementation package checked by Lean.",
     fields = {
-        "clock_reset": "Clock and reset convention of the proof.",
         "contract": "Resolved interface emitted after the proof succeeds.",
         "extern": "Name of the verified child.",
         "implementation": "Candidate IR File, including reachable helpers.",
@@ -34,11 +33,6 @@ _MODULE_ATTRS = dict(
 
 _CONTRACT_ATTRS = dict(
     _MODULE_ATTRS,
-    clock_reset = attr.string(
-        doc = "Clock and reset convention for the contract.",
-        mandatory = True,
-        values = ["sync_high_v1"],
-    ),
     extern = attr.string(doc = "Name of the clocked BX extern block.", mandatory = True),
 )
 
@@ -46,7 +40,6 @@ def _contract_args(ctx):
     return [
         "--module-name=" + ctx.attr.module_name,
         "--extern=" + ctx.attr.extern,
-        "--clock-reset=" + ctx.attr.clock_reset,
     ]
 
 def _contract_source(ctx, toolchain):
@@ -141,7 +134,6 @@ def _bx_verify_ir_impl(ctx):
             contract = contract,
             implementation = source.path_arguments["--link-ir"],
             extern = ctx.attr.extern,
-            clock_reset = ctx.attr.clock_reset,
         ),
         DefaultInfo(files = depset([contract])),
     ]

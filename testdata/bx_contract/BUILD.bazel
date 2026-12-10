@@ -24,13 +24,10 @@ bx_library(
 
 CHILD = "delay"
 
-CLOCK_RESET = "sync_high_v1"
-
 CONTRACT_MODULE = "testdata.bx_contract.contract"
 
 bx_extern_to_lean(
     name = "interface",
-    clock_reset = CLOCK_RESET,
     extern = CHILD,
     lib = ":declaration",
     module_name = CONTRACT_MODULE,
@@ -39,7 +36,6 @@ bx_extern_to_lean(
 
 bx_verify_ir(
     name = "verified_delay",
-    clock_reset = CLOCK_RESET,
     extern = CHILD,
     lib = ":declaration",
     link_ir = "delay.ir",
