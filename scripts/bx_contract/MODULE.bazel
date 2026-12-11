@@ -12,7 +12,7 @@ xls.toolchain(
     lean_artifact_source = "download_only",
     lean_version = "4.34.1",
     xls_version = "0.65.2",
-    xlsynth_driver_git_revision = "8a9fd85d580225bce6846471d94b5813d78b2635",
+    xlsynth_driver_git_revision = "6e6b178dac906a99a132bd2588400fcecdbf5a03",
 )
 use_repo(xls, "checked_xls_toolchain")
 
