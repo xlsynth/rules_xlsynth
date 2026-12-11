@@ -30,28 +30,16 @@ def _lower_ir(ctx, toolchain, source, top_args):
     )
     return lowered_ir
 
-def _block_ir_to_sv_impl(ctx):
-    toolchain = get_selected_driver_toolchain(ctx)
+def emit_block_ir_sv(ctx, toolchain, source, top, lower_ir = False, module_name = ""):
+    """Emit the selected block from a package to the rule's sv_file output."""
     require_bx_toolchain(toolchain, "block2sv")
-
-    ir = ctx.attr.ir
-    top = ctx.attr.top
-    if BlockIrInfo in ir:
-        source = ir[BlockIrInfo].ir_file
-        top = top or ir[BlockIrInfo].top
-    else:
-        files = ir[DefaultInfo].files.to_list()
-        if len(files) != 1 or files[0].is_directory or files[0].extension != "ir":
-            fail("ir must provide BlockIrInfo or exactly one .ir file")
-        source = files[0]
-
     top_args = ["--top=" + top] if top else []
-    if ctx.attr.lower_ir:
+    if lower_ir:
         source = _lower_ir(ctx, toolchain, source, top_args)
 
     arguments = ["./" + source.path] + top_args
-    if ctx.attr.module_name:
-        arguments.append("--module-name=" + ctx.attr.module_name)
+    if module_name:
+        arguments.append("--module-name=" + module_name)
     run_bx_driver(
         ctx,
         toolchain,
@@ -62,6 +50,20 @@ def _block_ir_to_sv_impl(ctx):
         mnemonic = "BlockIrToSv",
     )
     return DefaultInfo(files = depset([ctx.outputs.sv_file]))
+
+def _block_ir_to_sv_impl(ctx):
+    toolchain = get_selected_driver_toolchain(ctx)
+    ir = ctx.attr.ir
+    top = ctx.attr.top
+    if BlockIrInfo in ir:
+        source = ir[BlockIrInfo].ir_file
+        top = top or ir[BlockIrInfo].top
+    else:
+        files = ir[DefaultInfo].files.to_list()
+        if len(files) != 1 or files[0].is_directory or files[0].extension != "ir":
+            fail("ir must provide BlockIrInfo or exactly one .ir file")
+        source = files[0]
+    return emit_block_ir_sv(ctx, toolchain, source, top, ctx.attr.lower_ir, ctx.attr.module_name)
 
 block_ir_to_sv = rule(
     doc = "Emit a SystemVerilog file from a package containing XLS blocks.",

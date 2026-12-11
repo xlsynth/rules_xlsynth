@@ -469,6 +469,106 @@ package has no marked top block. Set `lower_ir = True` to inline function calls
 and maps and unroll counted loops before emission. `bx_to_sv` enables this
 lowering by default.
 
+### Verify a BX child once and check each caller
+
+The [delay example](testdata/bx_contract/BUILD.bazel) has two callers and one
+proof. After reset, `delay` returns zero, then the previous cycle's two-bit
+operation code. Its owner can write the specification before either caller
+or the implementation exists.
+
+| Target | What Bazel checks or builds |
+| --- | --- |
+| `:interface` | Generate `interface/Interface.lean` from the owner's BX extern and its imports. |
+| `:verified_delay` | Run Lean on the child IR, its reachable helpers and the owner's contract. Success produces a resolved interface for the linker. |
+| `:checked`, `:second_checked` | Run `bx2ir` separately for each caller. Check the caller's resolved interface and link the exact IR package supplied to the proof. |
+| `:rtl`, `:second_rtl` | Emit SystemVerilog from each checked package and its selected top. |
+
+For example, the owner declares `FREE = 2` and `DEQUEUE = 3`. If a caller
+imports the opposite codes, the pins still have the right widths for ordinary
+linking. The verified link rejects that caller. A caller-only edit that keeps
+the same interface reruns the link and reuses the child proof.
+
+Use separate `bx_library` targets for the declaration and each caller.
+Declare all BX and DSLX imports in the corresponding libraries. Set
+`module_name` to each root's logical dotted module name so a change in
+the build directory cannot rename a type. The rules reject absolute import
+roots and paths above the workspace. Use `external/<repository>` for a
+declared external dependency.
+
+```starlark
+load("@rules_xlsynth//:rules.bzl", "bx_extern_to_lean", "bx_verified_link", "bx_verify_ir", "verified_block_ir_to_sv")
+
+CHILD = "delay"
+CONTRACT_MODULE = "testdata.bx_contract.contract"
+
+bx_extern_to_lean(
+    name = "interface",
+    lib = ":declaration",
+    module_name = CONTRACT_MODULE,
+    extern = CHILD,
+)
+
+bx_verify_ir(
+    name = "verified_delay",
+    lib = ":declaration",
+    module_name = CONTRACT_MODULE,
+    extern = CHILD,
+    link_ir = "delay.ir",
+    spec = "spec/Spec.lean",
+    spec_srcs = ["spec/Delay/Expected.lean"],
+    proof = "proof/Proof.lean",
+    proof_srcs = ["proof/Delay/Correct.lean"],
+)
+
+bx_verified_link(
+    name = "checked",
+    lib = ":caller",
+    module_name = "testdata.bx_contract.caller",
+    top = "caller",
+    verified = ":verified_delay",
+)
+
+verified_block_ir_to_sv(name = "rtl", ir = ":checked")
+```
+
+`bx_verify_ir` reads the child's reset from `link_ir` and requires it to be
+synchronous and active high. Under the `sync_high_v1` proof convention,
+the child starts with arbitrary register values and
+takes one synchronous reset edge with reset high and arbitrary inputs.
+The contract observes subsequent cycles with reset held low. Define
+`Spec.Holds` on the public pins and prove
+`Proof.satisfies : Target.Satisfies`. List all local Lean imports in
+`spec_srcs` or `proof_srcs`, including indirect imports. Place each helper
+under the directory of its entry file (`Spec.lean` or `Proof.lean`), following
+its Lean module path.
+
+The proof action depends on the declaration and its imports, the entire
+`link_ir` package, the specification and proof sources, tools and options.
+Supply `link_ir` as for `bx_to_ir`. Reuse the same `bx_verify_ir` target in
+each verified link. The link gets the implementation from that target.
+`verified_block_ir_to_sv` accepts only a `bx_verified_link` target and has
+no top override. For ordinary linking without a proof, use `bx_to_ir` and
+`block_ir_to_sv`.
+
+Trust the Lean sources, tools and cache writers. The proof covers the child
+and relies on the linker preserving its behavior. Check the parent's wiring,
+any assumptions on its inputs and the translation to RTL separately. Consume
+outputs only after a successful build.
+
+To run the [integration test](scripts/bx_contract/check.py) on Linux x86-64,
+run `python3 scripts/bx_contract/check.py -v` from the repository root with
+the [CI build prerequisites](.github/workflows/ci.yml). The
+[test toolchain](scripts/bx_contract/MODULE.bazel) builds the pinned driver
+and supplies XLS 0.65.2 and Lean 4.34.1 through the normal Bazel extension.
+The default 0.83.0 driver lacks the contract commands. For local testing,
+set `RULES_XLSYNTH_TEST_DRIVER` to the executable,
+`RULES_XLSYNTH_TEST_XLS_ROOT` to the directory containing the XLS tools,
+`libxls.so` and `xls/dslx/stdlib`, and `RULES_XLSYNTH_TEST_LEAN_ROOT` to the
+Lean installation containing `bin/lean`. The local driver must link against
+`libxls.so`. The test creates a temporary workspace and a fresh action cache.
+It checks proof reuse, disk cache restoration and rejection of changed
+implementations, helpers, specifications, proofs and caller encodings.
+
 ### `bx_to_gv` - map BX to a gate-level netlist
 
 `bx_to_gv` accepts the same compilation attributes as `bx_to_ir` and

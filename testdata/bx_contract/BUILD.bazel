@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load(
+    "@rules_xlsynth//:rules.bzl",
+    "bx_extern_to_lean",
+    "bx_library",
+    "bx_to_ir",
+    "bx_verified_link",
+    "bx_verify_ir",
+    "dslx_library",
+    "verified_block_ir_to_sv",
+)
+
+dslx_library(
+    name = "protocol",
+    srcs = ["protocol.x"],
+)
+
+bx_library(
+    name = "declaration",
+    srcs = ["contract.bx"],
+    dslx_deps = [":protocol"],
+)
+
+CHILD = "delay"
+
+CONTRACT_MODULE = "testdata.bx_contract.contract"
+
+bx_extern_to_lean(
+    name = "interface",
+    extern = CHILD,
+    lib = ":declaration",
+    module_name = CONTRACT_MODULE,
+    tags = ["manual"],
+)
+
+bx_verify_ir(
+    name = "verified_delay",
+    extern = CHILD,
+    lib = ":declaration",
+    link_ir = "delay.ir",
+    module_name = CONTRACT_MODULE,
+    proof = "proof/Proof.lean",
+    proof_srcs = ["proof/Delay/Correct.lean"],
+    spec = "spec/Spec.lean",
+    spec_srcs = ["spec/Delay/Expected.lean"],
+    tags = ["manual"],
+)
+
+bx_library(
+    name = "caller",
+    srcs = ["caller.bx"],
+    dslx_deps = [":protocol"],
+)
+
+bx_verified_link(
+    name = "checked",
+    lib = ":caller",
+    module_name = "testdata.bx_contract.caller",
+    tags = ["manual"],
+    top = "caller",
+    verified = ":verified_delay",
+)
+
+verified_block_ir_to_sv(
+    name = "rtl",
+    ir = ":checked",
+    tags = ["manual"],
+)
+
+bx_library(
+    name = "second",
+    srcs = ["second.bx"],
+    dslx_deps = [":protocol"],
+)
+
+bx_verified_link(
+    name = "second_checked",
+    lib = ":second",
+    module_name = "testdata.bx_contract.second",
+    tags = ["manual"],
+    top = "second",
+    verified = ":verified_delay",
+)
+
+verified_block_ir_to_sv(
+    name = "second_rtl",
+    ir = ":second_checked",
+    tags = ["manual"],
+)
+
+# The physical linker can still accept a caller with stale enum codes.
+bx_to_ir(
+    name = "ordinary",
+    lib = ":caller",
+    link_ir = "delay.ir",
+    tags = ["manual"],
+    top = "caller",
+)

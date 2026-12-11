@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Test executable and runfiles shared by Lean function and netlist proofs."""
+"""Shared Lean module layout and equivalence test support."""
 
 load(":xls_toolchain.bzl", "XlsArtifactBundleInfo", "get_driver_artifact_inputs")
 
@@ -42,27 +42,39 @@ def lean_runfile_path(ctx, artifact):
         return artifact.short_path[3:]
     return ctx.workspace_name + "/" + artifact.short_path
 
-def _proof_file(ctx, artifact, root):
-    if artifact.is_directory or artifact.extension != "lean":
-        fail("proof inputs must be .lean files: {}".format(artifact.path))
-    runfile = lean_runfile_path(ctx, artifact)
-    prefix = root + "/"
-    if not runfile.startswith(prefix):
-        fail("{} must be under the directory containing the proof file".format(artifact.path))
-    return {"relative": runfile[len(prefix):], "runfile": runfile}
+def lean_source_paths(ctx, entry, srcs):
+    """Check the layout of a set of Lean modules.
+
+    Args:
+      ctx: Rule context.
+      entry: The file at the root of the module tree.
+      srcs: Additional imported files.
+
+    Returns:
+      Files keyed by path relative to the entry directory, entry first.
+    """
+    prefix = lean_runfile_path(ctx, entry).rsplit("/", 1)[0] + "/"
+    files = {}
+    for file in [entry] + srcs:
+        if file.is_directory or file.extension != "lean":
+            fail("proof inputs must be .lean files: {}".format(file.path))
+        runfile = lean_runfile_path(ctx, file)
+        if not runfile.startswith(prefix):
+            fail("{} must be under the directory containing the Lean entry file".format(file.path))
+        relative = runfile[len(prefix):]
+        if relative in files:
+            fail("duplicate proof input path: {}".format(relative))
+        files[relative] = file
+    return files
 
 def lean_proof_test(ctx, toolchain, toolchain_file, target, check_settings, proof_inputs):
     """Packages the prepared target, proof sources, and selected tools for the runner."""
-    proof_runfile = lean_runfile_path(ctx, ctx.file.proof)
-    proof_root = proof_runfile.rsplit("/", 1)[0]
-    proof = _proof_file(ctx, ctx.file.proof, proof_root)
-    proof_srcs = [_proof_file(ctx, file, proof_root) for file in ctx.files.proof_srcs]
-    seen = {}
-    for item in [proof] + proof_srcs:
-        if item["relative"] in seen:
-            fail("duplicate proof input path: {}".format(item["relative"]))
-        seen[item["relative"]] = True
-
+    files = [
+        {"relative": path, "runfile": lean_runfile_path(ctx, file)}
+        for path, file in lean_source_paths(ctx, ctx.file.proof, ctx.files.proof_srcs).items()
+    ]
+    proof = files[0]
+    proof_srcs = files[1:]
     config = ctx.actions.declare_file(ctx.label.name + ".test.json")
     settings = {
         "allow_native_checks": ctx.attr.allow_native_checks,

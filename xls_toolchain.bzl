@@ -669,7 +669,7 @@ def require_driver_toolchain(ctx):
     return toolchain
 
 def require_lean_toolchain(ctx):
-    """Requires a driver and Lean installation for an equivalence test.
+    """Requires a driver and Lean installation for a proof.
 
     Args:
       ctx: Rule context with XLS toolchain access.

@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package example
+
+fn choose(a: bits[2] id=1, b: bits[2] id=2) -> bits[2] {
+  ret selected: bits[2] = identity(a, id=3)
+}
+
+top block delay(child_clk: clock, clear: bits[1], x: bits[2], op: bits[2], out: bits[2]) {
+  #![reset(port="clear", asynchronous=false, active_low=false)]
+  reg stored(bits[2], reset_value=0)
+  clear: bits[1] = input_port(name=clear, id=4)
+  x: bits[2] = input_port(name=x, id=5)
+  op: bits[2] = input_port(name=op, id=6)
+  next_value: bits[2] = invoke(op, x, to_apply=choose, id=7)
+  old: bits[2] = register_read(register=stored, id=8)
+  write: () = register_write(next_value, register=stored, reset=clear, id=9)
+  out: () = output_port(old, name=out, id=10)
+}
