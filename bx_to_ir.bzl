@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Compile BX into XLS block IR."""
+"""Compile BX into block IR."""
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load(":block_ir_provider.bzl", "BlockIrInfo")
@@ -190,7 +190,7 @@ def _bx_to_ir_impl(ctx):
     ]
 
 bx_to_ir = rule(
-    doc = "Compile a BX design to XLS block IR.",
+    doc = "Compile a BX design to block IR with the selected driver's default format.",
     implementation = _bx_to_ir_impl,
     attrs = BX_COMPILE_ATTRS,
     outputs = {"ir_file": "%{name}.block.ir"},

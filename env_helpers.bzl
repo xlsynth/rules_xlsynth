@@ -12,6 +12,7 @@ def python_runner_source():
 import argparse
 import ast
 import os
+import shutil
 import subprocess
 import sys
 from enum import Enum
@@ -199,13 +200,10 @@ def _build_extra_args_for_tool(tool: str, toolchain_data: Dict[str, Any]) -> Lis
     return extra
 
 
-def _run_subprocess(
-        cmd: List[str],
-        *,
-        extra_env: Optional[Dict[str, str]] = None,
+def _runtime_env(
         runtime_library_path: str,
-        stdout_path: str,
-        sys_platform: str = sys.platform) -> int:
+        extra_env: Optional[Dict[str, str]],
+        sys_platform: str = sys.platform) -> Dict[str, str]:
     env = os.environ.copy()
     resolved_runtime_library_path = _resolve_runtime_path(runtime_library_path)
     if resolved_runtime_library_path:
@@ -220,6 +218,17 @@ def _run_subprocess(
         for key, value in extra_env.items():
             if value:
                 env[key] = value
+    return env
+
+
+def _run_subprocess(
+        cmd: List[str],
+        *,
+        extra_env: Optional[Dict[str, str]] = None,
+        runtime_library_path: str,
+        stdout_path: str,
+        sys_platform: str = sys.platform) -> int:
+    env = _runtime_env(runtime_library_path, extra_env, sys_platform)
     stdout_handle = None
     stdout_stream = None
     if stdout_path:
@@ -245,10 +254,24 @@ def _driver(args: argparse.Namespace) -> int:
         _resolve_executable_path(args.driver_path),
         f"--toolchain={args.toolchain}",
         args.subcommand,
-        *list(args.passthrough),
     ]
+    passthrough = list(args.passthrough)
+    # Release, Git and local builds can have the same version string but
+    # different flags. Check the selected command before requesting XLS IR.
+    if "--ir-format=xls-compatible" in passthrough:
+        help_text = subprocess.check_output(
+            cmd + ["--help"],
+            env = _runtime_env(args.runtime_library_path, extra_env),
+        )
+        if b"--ir-format" not in help_text:
+            passthrough.remove("--ir-format=xls-compatible")
+            if args.subcommand == "ir-round-trip":
+                # Older BX drivers already emit XLS IR for opt_main.
+                source, = passthrough
+                shutil.copyfile(source, args.stdout_path)
+                return 0
     return _run_subprocess(
-        cmd,
+        cmd + passthrough,
         extra_env = extra_env,
         runtime_library_path = args.runtime_library_path,
         stdout_path = args.stdout_path,
