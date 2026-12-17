@@ -64,24 +64,33 @@ def _bx_stdlib_fallback(ctx, stdlib, srcs, root, roots):
     if not hidden:
         return stdlib
 
+    # Bazel expands the exported tree at execution time. Copy each retained
+    # top-level entry once, keeping nested modules with the same name intact.
+    def keep_entry(file):
+        if file.is_directory:
+            # aquery sees the unexpanded tree, not its individual files.
+            return file.path
+        if file.tree_relative_path in hidden:
+            return None
+        return paths.join(stdlib.path, file.tree_relative_path.split("/", 1)[0])
+
     fallback = ctx.actions.declare_directory(ctx.label.name + ".bx_fallback")
-    names = ctx.actions.args()
-    names.use_param_file("%s", use_always = True)
-    names.set_param_file_format("multiline")
-    names.add_all(sorted(hidden))
+    entries = ctx.actions.args()
+    entries.add_all([stdlib], map_each = keep_entry, uniquify = True, allow_closure = True)
     ctx.actions.run_shell(
         inputs = [stdlib],
         outputs = [fallback],
-        arguments = [stdlib.path, fallback.path, names],
+        arguments = [fallback.path, entries],
         command = """
             set -eu
-            mkdir -p "$2"
-            if [[ -d "$1" ]]; then
-                cp -RL "$1/." "$2/"
-                chmod u+w "$2"
-                while IFS= read -r name; do
-                    if [[ -f "$2/$name" ]]; then rm "$2/$name"; fi
-                done < "$3"
+            out="$1"
+            shift
+            mkdir -p "$out"
+            # The remaining arguments are the unshadowed entries. Copy them
+            # into this design's tree, following sandbox symlinks so the
+            # result stands alone. Older drivers may leave no entries to copy.
+            if (( $# )); then
+                cp -RL -- "$@" "$out/"
             fi
         """,
         mnemonic = "BxStdlibFallback",

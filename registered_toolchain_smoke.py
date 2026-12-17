@@ -515,6 +515,9 @@ if sys.argv[1] == "export-bx-stdlib":
     (dest / "delay_block.bx").write_text("exported")
     (dest / "counter.x").write_text("bundled")
     (dest / "bit_scans.x").write_text("bundled")
+    (dest / "nested").mkdir()
+    (dest / "nested" / "counter.x").write_text("nested")
+    (dest / "nested" / "other.x").write_text("other")
 elif sys.argv[2] == "block2sv":
     assert Path(sys.argv[3]).read_text() == "lowered"
     print("module example; endmodule")
@@ -527,6 +530,8 @@ else:
     assert Path(roots[-2]) == source.parent, roots
     fallback = Path(roots[-1])
     assert (fallback / "delay_block.bx").read_text() == "exported", (Path.cwd(), roots)
+    assert (fallback / "nested" / "counter.x").read_text() == "nested"
+    assert (fallback / "nested" / "other.x").read_text() == "other"
     for name in ("counter", "bit_scans"):
         local = (source.parent / (name + ".bx")).is_file()
         assert local == (source.name == "stdlib_shadow.bx")
@@ -551,11 +556,23 @@ printf lowered > "${3#--output_path=}"
                 xls_version = "0.65.2",
                 driver_version = "0.92.0",
             )
+            output_user_root = root / "bazel_output_user_root"
+            env = dict(os.environ, PATH = minimal_tool_path_env(bazel_path))
+            # Inspect the copy action before Bazel has expanded the stdlib tree.
             result = run_nested_bazel(
                 bazel_path,
-                root / "bazel_output_user_root",
+                output_user_root,
                 workspace,
-                dict(os.environ, PATH = minimal_tool_path_env(bazel_path)),
+                env,
+                ["aquery", 'mnemonic("BxStdlibFallback", @rules_xlsynth//sample_bx:stdlib_shadow_ir)'],
+            )
+            self.assertEqual(result.returncode, 0, "{}\n{}".format(result.stdout, result.stderr))
+            self.assertIn("BxStdlibFallback", result.stdout)
+            result = run_nested_bazel(
+                bazel_path,
+                output_user_root,
+                workspace,
+                env,
                 [
                     "test", "--test_output=errors",
                     "--action_env=LD_LIBRARY_PATH=/extra/driver-libs",
