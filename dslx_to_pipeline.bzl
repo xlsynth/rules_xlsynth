@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load(":dslx_provider.bzl", "DslxInfo")
-load(":helpers.bzl", "get_dslx_input")
 load(":env_helpers.bzl", "python_runner_source")
+load(":helpers.bzl", "get_dslx_input")
 load(":xls_toolchain.bzl", "XlsArtifactBundleInfo", "declare_xls_toolchain_toml", "get_driver_artifact_inputs", "get_selected_driver_toolchain")
 
 def _dslx_to_pipeline_impl(ctx):
@@ -88,6 +88,7 @@ def _dslx_to_pipeline_impl(ctx):
             "--stdout_path",
             output_sv_file.path,
             "dslx2pipeline",
+            "--ir-format=xls-compatible",
             "--dslx_input_file=" + dslx_input.root.path,
             "--dslx_top=" + top_entry,
             "--output_unopt_ir=" + output_unopt_ir_file.path,
@@ -172,7 +173,6 @@ DslxToPipelineOutputs = {
     "unopt_ir_file": "%{name}.unopt.ir",
     "opt_ir_file": "%{name}.opt.ir",
 }
-
 
 dslx_to_pipeline = rule(
     doc = "Convert a DSLX file to SystemVerilog type definitions",

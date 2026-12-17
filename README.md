@@ -298,6 +298,10 @@ to select the root library and `deps` for additional inputs. Their existing
 `deps = [":one_library"]` shorthand remains valid. Multiple dependencies without
 `lib` are ambiguous and fail analysis.
 
+The `dslx_to_pipeline` and `dslx_to_pipeline_eco` rules export XLS-compatible
+`.unopt.ir` and `.opt.ir` files so upstream tools can read them. The ECO
+rule can use a pipeline's `.unopt.ir` as its baseline.
+
 Migration: multi-source libraries that previously relied on the last source
 must add `root`; conversion rules that relied on the last dependency must add
 `lib`. Custom rules using `DslxInfo` must use its `root` File and
@@ -504,6 +508,12 @@ feedback. It accepts a single package-form `.ir` file. Supply `top` if the
 package has no marked top block. Set `lower_ir = True` to inline function calls
 and maps and unroll counted loops before emission. `bx_to_sv` enables this
 lowering by default.
+
+With a PIR-capable driver, `bx_to_ir` preserves PIR extension operations
+and source names in the original artifact. With `lower_ir = True`,
+`block_ir_to_sv` converts a separate copy to XLS-compatible IR before
+running `opt_main`. With `lower_ir = False`, `block2sv` reads the original
+IR directly. Drivers without `--ir-format` retain their existing behavior.
 
 ### `bx_to_gv` - map BX to a gate-level netlist
 
