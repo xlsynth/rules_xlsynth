@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: Apache-2.0
+
+use delay_block;
+
+pub block example(clk, din: u8) -> u8 {
+    let d = delay_block::br_delay<1>(din);
+    d.out
+}
+
+#[quickcheck]
+block delays_one_cycle(x: u8) -> bool {
+    reg word: u8;
+    let delayed = example(word);
+    word := x;
+    tick!();
+    word := 0;
+    delayed == x
+}
+
+#[invariant]
+block delay_matches_register(clk, rst, din: u8) -> bool {
+    reg expected: u8 = u8:0;
+    expected := din;
+    let actual = example(din);
+    actual == expected
+}

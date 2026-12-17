@@ -64,6 +64,8 @@ def _stage_bx_sources(ctx, srcs):
         command = """
             set -eu
             mkdir -p "$1/_main"
+            # Sandboxes omit empty directories when all sources are external.
+            : > "$1/_main/.keep"
             while IFS= read -r source && IFS= read -r destination; do
                 destination="$1/$destination"
                 mkdir -p "${destination%/*}"
@@ -116,6 +118,20 @@ def get_bx_source_input(ctx, toolchain, runfiles = False):
         roots["../" + repository] = None
 
     root_path = bx.root.short_path
+    bx_stdlib = getattr(toolchain, "bx_stdlib", None)
+    if bx_stdlib != None:
+        inputs.append(bx_stdlib)
+
+        # The driver would otherwise append the root's siblings *after* the
+        # stdlib. Keep them ahead of this last-resort import directory.
+        roots[paths.dirname(root_path) or "."] = None
+        if runfiles:
+            roots[bx_stdlib.short_path] = None
+        else:
+            # Compilation runs inside the staged source tree, not the execroot.
+            to_execroot = "../" * len(working_directory.split("/"))
+            roots[to_execroot + bx_stdlib.path] = None
+
     if root_path.startswith("-"):
         root_path = "./" + root_path
     arguments = [root_path, "--warnings-as-errors=" + str(ctx.attr.warnings_as_errors).lower()]

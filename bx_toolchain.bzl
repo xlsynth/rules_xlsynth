@@ -3,7 +3,7 @@
 """Shared action setup for BX and block IR rules."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load(":xls_toolchain.bzl", "declare_xls_toolchain_toml", "get_driver_artifact_inputs")
+load(":xls_toolchain.bzl", "declare_xls_toolchain_toml", "driver_release_version", "get_driver_artifact_inputs")
 
 _COMMAND_MINIMUM_VERSIONS = {
     "block2sv": (0, 69, 0),
@@ -23,13 +23,9 @@ def require_bx_toolchain(toolchain, command):
       command: Driver subcommand to check.
     """
     pin = getattr(toolchain, "xlsynth_crate_pin", None)
-    if pin == None or pin.kind != "release_tag":
-        return
-    parts = pin.value[1:].split("+", 1)[0].split("-", 1)[0].split(".")
-    if len(parts) != 3 or not all([part.isdigit() for part in parts]):
-        return
+    version = driver_release_version(pin)
     minimum = _COMMAND_MINIMUM_VERSIONS[command]
-    if (int(parts[0]), int(parts[1]), int(parts[2])) < minimum:
+    if version != None and version < minimum:
         fail("{} needs xlsynth-driver {}.{}.{} or later, but the selected bundle pins {}. Select a newer bundle with xls_bundle or register it as the workspace toolchain.".format(
             command,
             minimum[0],

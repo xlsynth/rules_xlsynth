@@ -484,6 +484,64 @@ class RegisteredRuntimeOnlyTest(unittest.TestCase):
             self.assertIn("version-two", driver_text)
             self.assertNotIn("version-one", driver_text)
 
+    def test_external_bx_stdlib_in_compile_and_test_runfiles(self):
+        bazel_path = shutil.which("bazel")
+        if bazel_path == None:
+            self.skipTest("bazel is not on PATH")
+
+        with tempfile.TemporaryDirectory() as tempdir:
+            root = Path(tempdir)
+            driver_prefix = root / "installed_driver"
+            driver = installed_driver_path(driver_prefix, "0.92.0")
+            driver.parent.mkdir(parents = True)
+            # Resolve imports from the driver's actual working directory, not
+            # from the execroot or the location of the generated TOML file.
+            write_text_file(driver, """#!/usr/bin/env python3
+import json
+from pathlib import Path
+import sys
+
+if sys.argv[1] == "--version":
+    print("xlsynth-driver 0.92.0")
+elif sys.argv[1] == "export-bx-stdlib":
+    dest = Path(sys.argv[sys.argv.index("--output-dir") + 1])
+    dest.mkdir(exist_ok=True)
+    (dest / "delay_block.bx").write_text("exported")
+else:
+    assert sys.argv[2] in ("bx2ir", "bx-test", "bx-prove-quickcheck", "bx-prove-invariant"), sys.argv
+    assert "use delay_block;" in Path(sys.argv[3]).read_text()
+    config = Path(sys.argv[1].split("=", 1)[1]).read_text()
+    roots = json.loads(config.split("dslx_path = ", 1)[1].splitlines()[0])
+    assert Path(roots[-2]) == Path(sys.argv[3]).parent, roots
+    assert (Path(roots[-1]) / "delay_block.bx").read_text() == "exported", (Path.cwd(), roots)
+    print("package example")
+""", 0o755)
+
+            # Keep every BX source and target outside the main workspace.
+            workspace = root / "workspace"
+            create_auto_installed_workspace(
+                workspace,
+                RULES_XLSYNTH_REPO_ROOT,
+                create_installed_runtime_bundle(root / "installed_tools", "0.65.2"),
+                driver_prefix,
+                xls_version = "0.65.2",
+                driver_version = "0.92.0",
+            )
+            result = run_nested_bazel(
+                bazel_path,
+                root / "bazel_output_user_root",
+                workspace,
+                dict(os.environ, PATH = minimal_tool_path_env(bazel_path)),
+                [
+                    "test", "--test_output=errors",
+                    "@rules_xlsynth//sample_bx:stdlib_ir",
+                    "@rules_xlsynth//sample_bx:stdlib_test",
+                    "@rules_xlsynth//sample_bx:stdlib_quickcheck_proof_test",
+                    "@rules_xlsynth//sample_bx:stdlib_invariant_proof_test",
+                ],
+            )
+            self.assertEqual(result.returncode, 0, "{}\n{}".format(result.stdout, result.stderr))
+
     def test_02_auto_installed_toolchain_load_does_not_stage_host_driver(self):
         bazel_path = shutil.which("bazel")
         if bazel_path == None:

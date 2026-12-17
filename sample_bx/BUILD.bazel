@@ -141,3 +141,36 @@ bx_prove_invariant_test(
     reset_active_low = True,
     time_limit_ms = 5000,
 )
+
+# The repository's default test driver predates export-bx-stdlib. These
+# targets can also be run from a consumer with a 0.92.0+ toolchain.
+bx_library(
+    name = "stdlib_example",
+    srcs = ["stdlib_example.bx"],
+    visibility = ["//selected_toolchain_tests:__pkg__"],
+)
+
+bx_to_ir(
+    name = "stdlib_ir",
+    lib = ":stdlib_example",
+    tags = ["manual"],
+    top = "example",
+)
+
+bx_test(
+    name = "stdlib_test",
+    lib = ":stdlib_example",
+    tags = ["manual"],
+)
+
+bx_prove_quickcheck_test(
+    name = "stdlib_quickcheck_proof_test",
+    lib = ":stdlib_example",
+    tags = ["manual"],
+)
+
+bx_prove_invariant_test(
+    name = "stdlib_invariant_proof_test",
+    lib = ":stdlib_example",
+    tags = ["manual"],
+)
