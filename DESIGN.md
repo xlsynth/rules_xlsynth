@@ -134,6 +134,13 @@ the bundle's default files or shared `artifact_inputs`. Release pins before
 for the command at execution time and provides an empty fallback directory
 if it is absent.
 
+The driver looks for DSLX files across all import paths before trying BX.
+When declared BX dependencies could match a top-level library module, the
+rules give that design a filtered view of the export. It omits colliding
+`.x` files without changing the shared tree. This also covers imports such
+as `use pkg::counter;`, for which the driver tries `counter.x` before
+`pkg/counter.bx`.
+
 ## Runner and toolchain TOML
 
 `env_helpers.py` hosts the Python entry point that Bazel actions use to talk to

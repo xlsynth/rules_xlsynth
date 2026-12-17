@@ -49,6 +49,45 @@ def _configured_import_path(path, external_repositories):
         return path
     return paths.join("..", *parts[1:])
 
+def _bx_stdlib_fallback(ctx, stdlib, srcs, root, roots):
+    # The driver checks *all* .x paths before any .bx path. It also tries
+    # foo.x for "use pkg::foo". Hide those candidates for declared BX modules
+    # without modifying the shared export or hiding an unrelated nested name.
+    import_dirs = {paths.normalize(path): None for path in roots}
+    hidden = {}
+    for src in srcs:
+        if src == root or src.extension != "bx":
+            continue
+        directory = paths.dirname(src.short_path) or "."
+        if directory in import_dirs or (paths.dirname(directory) or ".") in import_dirs:
+            hidden[paths.replace_extension(src.basename, ".x")] = None
+    if not hidden:
+        return stdlib
+
+    fallback = ctx.actions.declare_directory(ctx.label.name + ".bx_fallback")
+    names = ctx.actions.args()
+    names.use_param_file("%s", use_always = True)
+    names.set_param_file_format("multiline")
+    names.add_all(sorted(hidden))
+    ctx.actions.run_shell(
+        inputs = [stdlib],
+        outputs = [fallback],
+        arguments = [stdlib.path, fallback.path, names],
+        command = """
+            set -eu
+            mkdir -p "$2"
+            if [[ -d "$1" ]]; then
+                cp -RL "$1/." "$2/"
+                chmod u+w "$2"
+                while IFS= read -r name; do
+                    if [[ -f "$2/$name" ]]; then rm "$2/$name"; fi
+                done < "$3"
+            fi
+        """,
+        mnemonic = "BxStdlibFallback",
+    )
+    return fallback
+
 def _stage_bx_sources(ctx, srcs):
     tree = ctx.actions.declare_directory(ctx.label.name + ".bx_sources")
     copies = ctx.actions.args()
@@ -120,11 +159,11 @@ def get_bx_source_input(ctx, toolchain, runfiles = False):
     root_path = bx.root.short_path
     bx_stdlib = getattr(toolchain, "bx_stdlib", None)
     if bx_stdlib != None:
-        inputs.append(bx_stdlib)
-
         # The driver would otherwise append the root's siblings *after* the
         # stdlib. Keep them ahead of this last-resort import directory.
         roots[paths.dirname(root_path) or "."] = None
+        bx_stdlib = _bx_stdlib_fallback(ctx, bx_stdlib, srcs, bx.root, roots)
+        inputs.append(bx_stdlib)
         if runfiles:
             roots[bx_stdlib.short_path] = None
         else:

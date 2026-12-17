@@ -507,13 +507,21 @@ elif sys.argv[1] == "export-bx-stdlib":
     dest = Path(sys.argv[sys.argv.index("--output-dir") + 1])
     dest.mkdir(exist_ok=True)
     (dest / "delay_block.bx").write_text("exported")
+    (dest / "counter.x").write_text("bundled")
+    (dest / "bit_scans.x").write_text("bundled")
 else:
     assert sys.argv[2] in ("bx2ir", "bx-test", "bx-prove-quickcheck", "bx-prove-invariant"), sys.argv
-    assert "use delay_block;" in Path(sys.argv[3]).read_text()
+    source = Path(sys.argv[3])
+    assert "use delay_block;" in source.read_text()
     config = Path(sys.argv[1].split("=", 1)[1]).read_text()
     roots = json.loads(config.split("dslx_path = ", 1)[1].splitlines()[0])
-    assert Path(roots[-2]) == Path(sys.argv[3]).parent, roots
-    assert (Path(roots[-1]) / "delay_block.bx").read_text() == "exported", (Path.cwd(), roots)
+    assert Path(roots[-2]) == source.parent, roots
+    fallback = Path(roots[-1])
+    assert (fallback / "delay_block.bx").read_text() == "exported", (Path.cwd(), roots)
+    for name in ("counter", "bit_scans"):
+        local = (source.parent / (name + ".bx")).is_file()
+        assert local == (source.name == "stdlib_shadow.bx")
+        assert (fallback / (name + ".x")).is_file() != local
     print("package example")
 """, 0o755)
 
@@ -538,6 +546,8 @@ else:
                     "@rules_xlsynth//sample_bx:stdlib_test",
                     "@rules_xlsynth//sample_bx:stdlib_quickcheck_proof_test",
                     "@rules_xlsynth//sample_bx:stdlib_invariant_proof_test",
+                    "@rules_xlsynth//sample_bx:stdlib_shadow_ir",
+                    "@rules_xlsynth//sample_bx:stdlib_shadow_test",
                 ],
             )
             self.assertEqual(result.returncode, 0, "{}\n{}".format(result.stdout, result.stderr))

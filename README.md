@@ -469,9 +469,15 @@ generic blocks, functions, or types, and the driver checks imported
 declarations during design compilation. The rules pass explicit toolchain
 import paths followed by the declared repository roots, the root BX file's
 directory, and finally the BX standard library. A sibling `delay_block.bx`
-therefore takes precedence over the bundled `delay_block.bx`. For a name
-shared by a `.x` and a `.bx` file, the driver prefers the `.x` file across
-all search paths.
+therefore takes precedence over the bundled `delay_block.bx`. A declared
+`counter.bx` also takes precedence over the bundled `counter.x`. Such
+overrides apply to the whole design, including imports from library blocks.
+
+The driver resolves a full module before a member of another module. If a
+member shares a name with a bundled DSLX module, import the containing module
+and qualify the call. For example, use `use stages;` and `stages::delay(x)`
+instead of `use stages::delay;`, which can resolve to the bundled `delay.x`.
+This keeps `delay.x` available to `delay_block` in the same design.
 
 Builds stage the declared sources in the same layout used by test runfiles.
 An explicit `external/<repository>` path into a declared repository resolves to

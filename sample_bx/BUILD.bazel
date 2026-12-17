@@ -174,3 +174,27 @@ bx_prove_invariant_test(
     lib = ":stdlib_example",
     tags = ["manual"],
 )
+
+# The bundled counter.x and bit_scans.x must not hide declared BX modules.
+bx_library(
+    name = "stdlib_shadow",
+    srcs = [
+        "bit_scans.bx",
+        "counter.bx",
+        "stdlib_shadow.bx",
+    ],
+    root = "stdlib_shadow.bx",
+)
+
+bx_to_ir(
+    name = "stdlib_shadow_ir",
+    lib = ":stdlib_shadow",
+    tags = ["manual"],
+    top = "delayed_count",
+)
+
+bx_test(
+    name = "stdlib_shadow_test",
+    lib = ":stdlib_shadow",
+    tags = ["manual"],
+)
