@@ -55,7 +55,7 @@ jobs:
           echo "$RUNNER_TEMP/bazelisk" >> "$GITHUB_PATH"
 
       - &prepare_cache
-        name: Set up sccache and identify the floating Rust nightly
+        name: Set up sccache and select the Rust nightly
         id: cache-key
         run: |
           release=sccache-v0.16.0-x86_64-unknown-linux-musl
@@ -66,7 +66,16 @@ jobs:
           mkdir -p "$SCCACHE_DIR"
           install -D -m 0755 scripts/ci_driver_cache/rustup /opt/rules_xlsynth-ci/bin/rustup
           echo /opt/rules_xlsynth-ci/bin >> "$GITHUB_PATH"
-          manifest=$(curl -fsSL https://static.rust-lang.org/dist/channel-rust-nightly.toml.sha256)
+          # The Git revision providing the named AIG theorem audit predates
+          # the fix for nightly's duplicate-parameter-names lint in xls_value_eq.
+          nightly=nightly
+          dist=https://static.rust-lang.org/dist
+          if [[ "$GITHUB_JOB" == netlist_lean ]]; then
+            nightly=nightly-2026-11-21
+            dist="$dist/${nightly#nightly-}"
+          fi
+          echo "$nightly" > /opt/rules_xlsynth-ci/nightly
+          manifest=$(curl -fsSL "$dist/channel-rust-nightly.toml.sha256")
           echo "nightly=${manifest%% *}" >> "$GITHUB_OUTPUT"
 
       - &restore_cache
