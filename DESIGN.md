@@ -126,6 +126,21 @@ bundle. The existing behavior settings - for example `dslx_path`, warnings,
 `gate_format`, `assert_format`, `use_system_verilog`, and
 `add_invariant_assertions` - still come from the registered toolchain.
 
+The BX standard library belongs to the driver, not the XLS runtime.
+`XlsArtifactBundleInfo.bx_stdlib` is a tree artifact exported once by the
+selected bundle's driver. Only BX source consumers request it; it is not in
+the bundle's default files or shared `artifact_inputs`. Release pins before
+0.92.0 omit the tree. For local or Git-pinned drivers the export action checks
+for the command at execution time and provides an empty fallback directory
+if it is absent.
+
+The driver looks for DSLX files across all import paths before trying BX.
+When declared BX dependencies could match a top-level library module, the
+rules give that design a filtered view of the export. It omits colliding
+`.x` files without changing the shared tree. This also covers imports such
+as `use pkg::counter;`, for which the driver tries `counter.x` before
+`pkg/counter.bx`.
+
 ## Runner and toolchain TOML
 
 `env_helpers.py` hosts the Python entry point that Bazel actions use to talk to

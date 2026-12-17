@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+
+use counter;
+use delay_block;
+use sample_bx::bit_scans::MASK;
+
+pub block delayed_count(clk, x: u8) -> u8 {
+    let next = counter::delay(x);
+    let d = delay_block::br_delay<1>(next & MASK);
+    d.out
+}
+
+#[test]
+block uses_declared_modules_and_bundled_delay() {
+    let result = delayed_count(u8:4);
+    tick!();
+    tick!();
+    assert_eq(result, u8:1);
+}

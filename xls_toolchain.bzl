@@ -14,6 +14,7 @@ XlsArtifactBundleInfo = provider(
     doc = "Versioned or local XLS bundle artifacts materialized by the module extension.",
     fields = {
         "artifact_inputs": "Declared files that must be present for actions using the bundle.",
+        "bx_stdlib": "Optional BX stdlib tree exported by this bundle's driver.",
         "driver": "The xlsynth-driver binary.",
         "driver_supports_sv_enum_case_naming_policy": "Whether the driver accepts --sv_enum_case_naming_policy.",
         "driver_supports_sv_struct_field_ordering": "Whether the driver accepts --sv_struct_field_ordering.",
@@ -123,6 +124,15 @@ def _declared_producer_pin(version, git_revision, label, require_xls_release = F
         pin = None
     return pin
 
+def driver_release_version(pin):
+    """Returns the numeric version tuple for a driver release pin, or None."""
+    if pin == None or pin.kind != "release_tag":
+        return None
+    parts = pin.value.removeprefix("v").split("+", 1)[0].split("-", 1)[0].split(".")
+    if len(parts) != 3 or not all([part.isdigit() for part in parts]):
+        return None
+    return (int(parts[0]), int(parts[1]), int(parts[2]))
+
 def normalize_selected_producer_pin(pin, label, require_xls_release = False):
     """Canonicalizes optional producer metadata from external Bazel providers."""
     if pin == None:
@@ -176,6 +186,7 @@ def _artifact_directory(files, label):
 def _bundle_struct_from_provider(bundle):
     return struct(
         artifact_inputs = bundle.artifact_inputs,
+        bx_stdlib = getattr(bundle, "bx_stdlib", None),
         driver = bundle.driver,
         driver_path = bundle.driver.path,
         driver_supports_sv_enum_case_naming_policy = bundle.driver_supports_sv_enum_case_naming_policy,
@@ -223,6 +234,7 @@ def _toolchain_with_semantics(artifact_selection, ctx):
     )
     return platform_common.ToolchainInfo(
         artifact_inputs = artifact_selection.artifact_inputs,
+        bx_stdlib = artifact_selection.bx_stdlib,
         driver = artifact_selection.driver,
         driver_path = artifact_selection.driver_path,
         tools_root = artifact_selection.tools_root,
@@ -558,6 +570,45 @@ xls_lean_installation = rule(
     },
 )
 
+def _declare_bx_stdlib(ctx, driver, runtime, pin):
+    version = driver_release_version(pin)
+    if version != None and version < (0, 92, 0):
+        return None
+
+    # Keep this tree out of DefaultInfo and artifact_inputs: only actions
+    # reading BX sources should request the export. Local and Git drivers
+    # have no release number, so check their capabilities in the same action.
+    stdlib = ctx.actions.declare_directory(ctx.label.name + ".bx_stdlib")
+    ctx.actions.run_shell(
+        inputs = _dedupe_artifacts([driver, runtime.libxls] + runtime.runtime_files),
+        outputs = [stdlib],
+        arguments = [
+            driver.path,
+            stdlib.path,
+            runtime.runtime_library_path,
+            "probe" if version == None else "export",
+        ],
+        command = """
+            set -eu
+            driver="$PWD/$1"
+            output="$2"
+            export LD_LIBRARY_PATH="$PWD/$3${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+            export DYLD_LIBRARY_PATH="$PWD/$3${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+            if [[ "$4" == probe ]]; then
+                help=$("$driver" --help)
+                if [[ "$help" != *export-bx-stdlib* ]]; then
+                    mkdir -p "$output"
+                    exit 0
+                fi
+            fi
+            exec "$driver" export-bx-stdlib --output-dir "$output"
+        """,
+        use_default_shell_env = True,
+        mnemonic = "BxExportStdlib",
+        progress_message = "Exporting BX standard library for {}".format(ctx.label),
+    )
+    return stdlib
+
 def _xls_bundle_impl(ctx):
     runtime = _runtime_struct_from_provider(ctx.attr.runtime[XlsRuntimeSurfaceInfo])
     driver = _single_artifact(ctx.attr.driver, "driver")
@@ -571,9 +622,15 @@ def _xls_bundle_impl(ctx):
     artifact_inputs = _dedupe_artifacts(runtime.artifact_inputs + [driver])
     if resolved_identity:
         artifact_inputs = _dedupe_artifacts(artifact_inputs + [resolved_identity])
+    driver_pin = _declared_producer_pin(
+        ctx.attr.xlsynth_driver_version,
+        ctx.attr.xlsynth_driver_git_revision,
+        "XLSynth crate pin",
+    )
     return [
         XlsArtifactBundleInfo(
             artifact_inputs = artifact_inputs,
+            bx_stdlib = _declare_bx_stdlib(ctx, driver, runtime, driver_pin),
             driver = driver,
             driver_supports_sv_enum_case_naming_policy = ctx.attr.driver_supports_sv_enum_case_naming_policy,
             driver_supports_sv_struct_field_ordering = ctx.attr.driver_supports_sv_struct_field_ordering,
@@ -592,11 +649,7 @@ def _xls_bundle_impl(ctx):
                 "XLS pin",
                 require_xls_release = True,
             ),
-            xlsynth_crate_pin = _declared_producer_pin(
-                ctx.attr.xlsynth_driver_version,
-                ctx.attr.xlsynth_driver_git_revision,
-                "XLSynth crate pin",
-            ),
+            xlsynth_crate_pin = driver_pin,
         ),
         DefaultInfo(files = depset(direct = artifact_inputs)),
     ]
@@ -629,6 +682,7 @@ def _merge_toolchain_with_bundle(toolchain, bundle):
     artifact_selection = _bundle_struct_from_provider(bundle)
     return struct(
         artifact_inputs = artifact_selection.artifact_inputs,
+        bx_stdlib = artifact_selection.bx_stdlib,
         driver = artifact_selection.driver,
         driver_path = artifact_selection.driver_path,
         driver_supports_sv_enum_case_naming_policy = artifact_selection.driver_supports_sv_enum_case_naming_policy,

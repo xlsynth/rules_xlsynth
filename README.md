@@ -17,8 +17,8 @@ xls = use_extension("@rules_xlsynth//:extensions.bzl", "xls")
 
 xls.toolchain(
     name = "workspace_xls",
-    xls_version = "0.62.0",
-    xlsynth_driver_version = "0.83.0",
+    xls_version = "0.65.2",
+    xlsynth_driver_version = "0.92.0",
     artifact_source = "auto",
     installed_tools_root_prefix = "/opt/xlsynth",
     installed_driver_root_prefix = "/opt/xlsynth-driver",
@@ -124,9 +124,11 @@ driver-backed action builds `xlsynth-driver` with
 and the system Bitwuzla libraries. If the nightly toolchain is missing,
 `rules_xlsynth` bootstraps a repo-local `rustup` home before installing the driver.
 
-[CI](.github/workflows/ci.yml) builds the default driver and an older release
-in parallel on floating Rust nightly. Each source build logs the compiler revision
-and sccache statistics. The full presubmit uses the release pair in
+[CI](.github/workflows/ci.yml) builds the default driver, an older release,
+and the netlist proof driver in parallel on one pinned Rust nightly. Update
+`RUST_NIGHTLY` in the workflow to change the compiler and its sccache keys
+together. Each build logs the compiler revision and sccache statistics.
+The full presubmit uses the release pair in
 [xlsynth-versions.toml](xlsynth-versions.toml). The older release runs the same
 function/proc conversion tests and a DSLX-to-pipeline smoke test. Run them locally
 with Bazel:
@@ -224,8 +226,8 @@ producer pins:
 ```json
 {
   "schema_version": 1,
-  "xls_pin": {"kind": "release_tag", "value": "v0.62.0"},
-  "xlsynth_crate_pin": {"kind": "release_tag", "value": "v0.83.0"}
+  "xls_pin": {"kind": "release_tag", "value": "v0.65.2"},
+  "xlsynth_crate_pin": {"kind": "release_tag", "value": "v0.92.0"}
 }
 ```
 
@@ -399,10 +401,33 @@ it does not simulate proc execution or schedule a proc network into RTL.
 ### BX libraries, Block IR, and SystemVerilog
 
 BX describes RTL with explicit registers, enables, feedback, and block
-instances. For these rules, select a bundle with `xlsynth_driver_version =
-"0.83.0"` and `xls_version = "0.62.0"`. Use the registered bundle or set
-`xls_bundle` on a target. The `bx_to_sv` macro uses the same
-bundle for both steps.
+instances. Use the registered bundle or set `xls_bundle` on a target. The
+`bx_to_sv` macro uses the same bundle for both steps.
+
+Starting with `xlsynth_driver_version = "0.92.0"` (paired with
+`xls_version = "0.65.2"`), BX builds, simulations, and proofs can import the
+driver's standard library, including Bedrock components. For example, this
+file needs only a `bx_library` with `srcs`. No additional dependencies,
+import paths, or stdlib installation are required:
+
+```rust
+use delay_block;
+
+pub block example(clk, din: u8) -> u8 {
+    let d = delay_block::br_delay<1>(din);
+    d.out
+}
+```
+
+Bazel exports the library once per selected bundle, only when a BX source
+action needs it. Older drivers still work with explicitly supplied sources.
+If your driver needs extra shared libraries, pass the loader path to both
+build and test actions (for example, `--action_env=LD_LIBRARY_PATH` and
+`--test_env=LD_LIBRARY_PATH` on Linux).
+
+See [the complete example](sample_bx/stdlib_example.bx) for a QuickCheck and
+an invariant. For libraries with project-specific imports, use `deps` for BX
+and `dslx_deps` for DSLX:
 
 ```starlark
 load("@rules_xlsynth//:rules.bzl", "block_ir_to_sv", "bx_library", "bx_to_ir", "bx_to_sv", "dslx_library")
@@ -448,9 +473,20 @@ Set `root` to one of the direct `srcs` for a multi-source `bx_library`.
 Libraries carry the root and transitive sources in `BxInfo`. They may contain
 generic blocks, functions, or types, and the driver checks imported
 declarations during design compilation. The rules pass explicit toolchain
-import paths followed by the roots of the declared source files. Builds stage
-the declared sources in the same layout used by test runfiles. An explicit
-`external/<repository>` path into a declared external repository resolves to
+import paths followed by the declared repository roots, the root BX file's
+directory, and finally the BX standard library. A sibling `delay_block.bx`
+therefore takes precedence over the bundled `delay_block.bx`. A declared
+`counter.bx` also takes precedence over the bundled `counter.x`. Such
+overrides apply to the whole design, including imports from library blocks.
+
+The driver resolves a full module before a member of another module. If a
+member shares a name with a bundled DSLX module, import the containing module
+and qualify the call. For example, use `use stages;` and `stages::delay(x)`
+instead of `use stages::delay;`, which can resolve to the bundled `delay.x`.
+This keeps `delay.x` available to `delay_block` in the same design.
+
+Builds stage the declared sources in the same layout used by test runfiles.
+An explicit `external/<repository>` path into a declared repository resolves to
 `../<repository>` in that layout. Use paths qualified from a repository root
 for imports across packages.
 

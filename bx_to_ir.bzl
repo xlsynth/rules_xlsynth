@@ -49,6 +49,54 @@ def _configured_import_path(path, external_repositories):
         return path
     return paths.join("..", *parts[1:])
 
+def _bx_stdlib_fallback(ctx, stdlib, srcs, root, roots):
+    # The driver checks *all* .x paths before any .bx path. It also tries
+    # foo.x for "use pkg::foo". Hide those candidates for declared BX modules
+    # without modifying the shared export or hiding an unrelated nested name.
+    import_dirs = {paths.normalize(path): None for path in roots}
+    hidden = {}
+    for src in srcs:
+        if src == root or src.extension != "bx":
+            continue
+        directory = paths.dirname(src.short_path) or "."
+        if directory in import_dirs or (paths.dirname(directory) or ".") in import_dirs:
+            hidden[paths.replace_extension(src.basename, ".x")] = None
+    if not hidden:
+        return stdlib
+
+    # Bazel expands the exported tree at execution time. Copy each retained
+    # top-level entry once, keeping nested modules with the same name intact.
+    def keep_entry(file):
+        if file.is_directory:
+            # aquery sees the unexpanded tree, not its individual files.
+            return file.path
+        if file.tree_relative_path in hidden:
+            return None
+        return paths.join(stdlib.path, file.tree_relative_path.split("/", 1)[0])
+
+    fallback = ctx.actions.declare_directory(ctx.label.name + ".bx_fallback")
+    entries = ctx.actions.args()
+    entries.add_all([stdlib], map_each = keep_entry, uniquify = True, allow_closure = True)
+    ctx.actions.run_shell(
+        inputs = [stdlib],
+        outputs = [fallback],
+        arguments = [fallback.path, entries],
+        command = """
+            set -eu
+            out="$1"
+            shift
+            mkdir -p "$out"
+            # The remaining arguments are the unshadowed entries. Copy them
+            # into this design's tree, following sandbox symlinks so the
+            # result stands alone. Older drivers may leave no entries to copy.
+            if (( $# )); then
+                cp -RL -- "$@" "$out/"
+            fi
+        """,
+        mnemonic = "BxStdlibFallback",
+    )
+    return fallback
+
 def _stage_bx_sources(ctx, srcs):
     tree = ctx.actions.declare_directory(ctx.label.name + ".bx_sources")
     copies = ctx.actions.args()
@@ -64,6 +112,8 @@ def _stage_bx_sources(ctx, srcs):
         command = """
             set -eu
             mkdir -p "$1/_main"
+            # Sandboxes omit empty directories when all sources are external.
+            : > "$1/_main/.keep"
             while IFS= read -r source && IFS= read -r destination; do
                 destination="$1/$destination"
                 mkdir -p "${destination%/*}"
@@ -116,6 +166,20 @@ def get_bx_source_input(ctx, toolchain, runfiles = False):
         roots["../" + repository] = None
 
     root_path = bx.root.short_path
+    bx_stdlib = getattr(toolchain, "bx_stdlib", None)
+    if bx_stdlib != None:
+        # The driver would otherwise append the root's siblings *after* the
+        # stdlib. Keep them ahead of this last-resort import directory.
+        roots[paths.dirname(root_path) or "."] = None
+        bx_stdlib = _bx_stdlib_fallback(ctx, bx_stdlib, srcs, bx.root, roots)
+        inputs.append(bx_stdlib)
+        if runfiles:
+            roots[bx_stdlib.short_path] = None
+        else:
+            # Compilation runs inside the staged source tree, not the execroot.
+            to_execroot = "../" * len(working_directory.split("/"))
+            roots[to_execroot + bx_stdlib.path] = None
+
     if root_path.startswith("-"):
         root_path = "./" + root_path
     arguments = [root_path, "--warnings-as-errors=" + str(ctx.attr.warnings_as_errors).lower()]

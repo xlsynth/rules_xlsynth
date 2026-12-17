@@ -4,8 +4,16 @@
 set -euo pipefail
 ci_root=$(cd "$(dirname "$0")/.." && pwd)
 rustup="$ci_root/cargo/bin/rustup"
+nightly=$(<"$ci_root/nightly")
 
-if [[ ${1:-} != run || ${2:-} != nightly || ${3:-} != cargo || ${4:-} != install ]]; then
+# Keep the materializer's probe, bootstrap and build on the same compiler.
+if [[ ${1:-} == toolchain && ${2:-} == install && ${3:-} == nightly ]]; then
+    exec "$rustup" toolchain install "$nightly" "${@:4}"
+fi
+if [[ ${1:-} == run && ${2:-} == nightly ]]; then
+    set -- run "$nightly" "${@:3}"
+fi
+if [[ ${1:-} != run || ${2:-} != "$nightly" || ${3:-} != cargo || ${4:-} != install ]]; then
     exec "$rustup" "$@"
 fi
 
@@ -35,8 +43,8 @@ export RUSTC_WRAPPER=sccache
 export SCCACHE_DIR="$ci_root/sccache"
 export SCCACHE_SERVER_UDS="$work/sccache.sock"
 
-# Report the exact compiler installed by the materializer's floating nightly.
-"$rustup" run nightly rustc -vV
+# Report the exact compiler used for this build.
+"$rustup" run "$nightly" rustc -vV
 "$RUSTC_WRAPPER" --start-server
 server_started=true
 "$rustup" "$@"

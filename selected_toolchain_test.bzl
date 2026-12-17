@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Analysis coverage for the producer pins selected by DSLX libraries."""
+"""Analysis coverage for selected DSLX and BX toolchains."""
 
+load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//:rules.bzl", "DslxSelectedToolchainInfo", "dslx_library")
+load("//:rules.bzl", "DslxSelectedToolchainInfo", "bx_to_ir", "dslx_library", "dslx_to_sv_types")
 load("//:xls_toolchain.bzl", "XlsArtifactBundleInfo", "xls_bundle")
 
 _UPPERCASE_GIT_REVISION = "ABCDEF0123456789ABCDEF0123456789ABCDEF01"
@@ -94,6 +95,65 @@ def _fake_bundle(name, **kwargs):
         runtime = "@rules_xlsynth_selftest_xls_runtime//:runtime",
         **kwargs
     )
+
+def _bx_stdlib_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_actions(env)
+    bundle = ctx.attr.bundle[XlsArtifactBundleInfo]
+    stdlib = getattr(bundle, "bx_stdlib", None)
+    asserts.equals(env, ctx.attr.supported, stdlib != None)
+    inputs = [f for action in actions for f in action.inputs.to_list() if f.basename.endswith(".bx_stdlib")]
+    if stdlib == None or ctx.attr.dslx:
+        asserts.equals(env, [], inputs)
+        return analysistest.end(env)
+
+    # The tree is opt-in, not a default output or a general driver dependency.
+    asserts.true(env, stdlib.is_directory)
+    asserts.false(env, stdlib in bundle.artifact_inputs)
+    asserts.false(env, stdlib in ctx.attr.bundle[DefaultInfo].files.to_list())
+    asserts.equals(env, [stdlib.short_path], [f.short_path for f in inputs])
+
+    # Resolve the fallback from the same working directory as the compiler.
+    stage = [a for a in actions if a.mnemonic == "BxStageSources"][0].outputs.to_list()[0]
+    toml = [a.content for a in actions if a.outputs.to_list()[0].extension == "toml"][0]
+    roots = json.decode(toml.split("dslx_path = ")[1].split("\n")[0])
+    asserts.equals(env, ["configured", ".", "sample_bx"], roots[:-1])
+    if inputs:
+        asserts.equals(env, inputs[0].path, paths.normalize(paths.join(stage.path, "_main", roots[-1])))
+    return analysistest.end(env)
+
+_bx_stdlib_test = analysistest.make(
+    _bx_stdlib_test_impl,
+    attrs = {
+        "bundle": attr.label(providers = [XlsArtifactBundleInfo]),
+        "dslx": attr.bool(),
+        "supported": attr.bool(),
+    },
+    config_settings = {str(Label("//config:dslx_path")): "configured"},
+)
+
+def _bx_stdlib_tests(name):
+    current = name + "_bx_bundle"
+    older = name + "_older_bx_bundle"
+    _fake_bundle(name = current, xlsynth_driver_version = "0.92.0")
+    _fake_bundle(name = older, xlsynth_driver_version = "0.91.0")
+    tests = []
+    for case, bundle in [("bx", current), ("older_bx", older), ("legacy_bx", name + "_legacy_bundle"), ("dslx", current)]:
+        target = name + "_" + case
+        common = {"name": target, "tags": ["manual"], "xls_bundle": ":" + bundle}
+        if case == "dslx":
+            dslx_to_sv_types(lib = ":" + name + "_default_library", sv_enum_case_naming_policy = "unqualified", **common)
+        else:
+            bx_to_ir(lib = "//sample_bx:stdlib_example", top = "example", **common)
+        _bx_stdlib_test(
+            name = target + "_stdlib_test",
+            target_under_test = ":" + target,
+            bundle = ":" + bundle,
+            dslx = case == "dslx",
+            supported = bundle == current,
+        )
+        tests.append(":" + target + "_stdlib_test")
+    return tests
 
 def _legacy_bundle_impl(ctx):
     """Constructs external public bundles with optional raw producer metadata."""
@@ -525,5 +585,5 @@ def selected_toolchain_test_suite(name):
             ":" + invalid_revision_test,
             ":" + nonhex_revision_test,
             ":" + ambiguous_test,
-        ],
+        ] + _bx_stdlib_tests(name),
     )

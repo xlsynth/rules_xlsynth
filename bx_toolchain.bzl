@@ -3,7 +3,7 @@
 """Shared action setup for BX and block IR rules."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load(":xls_toolchain.bzl", "declare_xls_toolchain_toml", "get_driver_artifact_inputs")
+load(":xls_toolchain.bzl", "declare_xls_toolchain_toml", "driver_release_version", "get_driver_artifact_inputs")
 
 _COMMAND_MINIMUM_VERSIONS = {
     "block2sv": (0, 69, 0),
@@ -23,13 +23,9 @@ def require_bx_toolchain(toolchain, command):
       command: Driver subcommand to check.
     """
     pin = getattr(toolchain, "xlsynth_crate_pin", None)
-    if pin == None or pin.kind != "release_tag":
-        return
-    parts = pin.value[1:].split("+", 1)[0].split("-", 1)[0].split(".")
-    if len(parts) != 3 or not all([part.isdigit() for part in parts]):
-        return
+    version = driver_release_version(pin)
     minimum = _COMMAND_MINIMUM_VERSIONS[command]
-    if (int(parts[0]), int(parts[1]), int(parts[2])) < minimum:
+    if version != None and version < minimum:
         fail("{} needs xlsynth-driver {}.{}.{} or later, but the selected bundle pins {}. Select a newer bundle with xls_bundle or register it as the workspace toolchain.".format(
             command,
             minimum[0],
@@ -41,6 +37,13 @@ def require_bx_toolchain(toolchain, command):
 def bx_runtime_env(library_path):
     """Sets the dynamic library search path on Linux and macOS."""
     return {"LD_LIBRARY_PATH": library_path, "DYLD_LIBRARY_PATH": library_path}
+
+def bx_runtime_exports(library_path):
+    """Returns shell commands prepending the runtime to configured loader paths."""
+    return [
+        "export " + name + "=" + value + '"${' + name + ":+:$" + name + '}"'
+        for name, value in bx_runtime_env(library_path).items()
+    ]
 
 def _shell_execroot_path(path):
     return '"$execroot/"' + shell.quote(path)
@@ -82,11 +85,12 @@ def run_bx_driver(
 
     # Set the loader paths after Bazel's macOS sandbox launcher, which can
     # strip DYLD_LIBRARY_PATH before the action starts.
-    env = bx_runtime_env(_shell_execroot_path(toolchain.runtime_library_path))
-    env["XLSYNTH_TOOLS"] = _shell_execroot_path(toolchain.tools_path)
     script = ["set -e", 'execroot="$PWD"']
-    script.extend(["export " + name + "=" + value for name, value in env.items()])
+    script.extend(bx_runtime_exports(_shell_execroot_path(toolchain.runtime_library_path)))
+    script.append("export XLSYNTH_TOOLS=" + _shell_execroot_path(toolchain.tools_path))
     if working_directory:
+        # As in bx_test, prevent implicit runfiles from shadowing declared imports.
+        script.append("unset RUNFILES_DIR RUNFILES_MANIFEST_FILE")
         script.append("cd " + _shell_execroot_path(working_directory))
     driver = " ".join([
         "exec",
@@ -102,5 +106,6 @@ def run_bx_driver(
         outputs = [output],
         arguments = arguments,
         command = "\n".join(script),
+        use_default_shell_env = True,
         mnemonic = mnemonic,
     )
