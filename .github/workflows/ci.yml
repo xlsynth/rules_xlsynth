@@ -8,6 +8,10 @@ on:
     branches:
       - main
 
+env:
+  # Skip Bazelisk's release discovery, including in nested workspaces.
+  USE_BAZEL_VERSION: "9.3.3"
+
 jobs:
   build_driver:
     name: Build the pinned driver from source
@@ -18,6 +22,9 @@ jobs:
       driver-version: ${{ steps.package.outputs.driver-version }}
     env: &source_environment
       DEBIAN_FRONTEND: noninteractive
+      # Bump all driver builds together. The netlist proof driver currently
+      # predates the fix for nightly's duplicate-parameter-names lint.
+      RUST_NIGHTLY: nightly-2026-11-21
       SCCACHE_DIR: /opt/rules_xlsynth-ci/sccache
     defaults:
       run:
@@ -55,8 +62,7 @@ jobs:
           echo "$RUNNER_TEMP/bazelisk" >> "$GITHUB_PATH"
 
       - &prepare_cache
-        name: Set up sccache and select the Rust nightly
-        id: cache-key
+        name: Set up sccache and the pinned Rust nightly
         run: |
           release=sccache-v0.16.0-x86_64-unknown-linux-musl
           curl -fsSL "https://github.com/mozilla/sccache/releases/download/v0.16.0/$release.tar.gz" -o "$RUNNER_TEMP/sccache.tar.gz"
@@ -66,17 +72,7 @@ jobs:
           mkdir -p "$SCCACHE_DIR"
           install -D -m 0755 scripts/ci_driver_cache/rustup /opt/rules_xlsynth-ci/bin/rustup
           echo /opt/rules_xlsynth-ci/bin >> "$GITHUB_PATH"
-          # The Git revision providing the named AIG theorem audit predates
-          # the fix for nightly's duplicate-parameter-names lint in xls_value_eq.
-          nightly=nightly
-          dist=https://static.rust-lang.org/dist
-          if [[ "$GITHUB_JOB" == netlist_lean ]]; then
-            nightly=nightly-2026-11-21
-            dist="$dist/${nightly#nightly-}"
-          fi
-          echo "$nightly" > /opt/rules_xlsynth-ci/nightly
-          manifest=$(curl -fsSL "$dist/channel-rust-nightly.toml.sha256")
-          echo "nightly=${manifest%% *}" >> "$GITHUB_OUTPUT"
+          echo "$RUST_NIGHTLY" > /opt/rules_xlsynth-ci/nightly
 
       - &restore_cache
         name: Restore the Rust compiler cache
@@ -84,8 +80,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.SCCACHE_DIR }}
-          key: driver-sccache-v1-focal-${{ github.job }}-${{ steps.cache-key.outputs.nightly }}-${{ hashFiles('MODULE.bazel') }}
-          restore-keys: driver-sccache-v1-focal-${{ github.job }}-${{ steps.cache-key.outputs.nightly }}-
+          key: driver-sccache-v1-focal-${{ github.job }}-${{ env.RUST_NIGHTLY }}-${{ hashFiles('MODULE.bazel') }}
+          restore-keys: driver-sccache-v1-focal-${{ github.job }}-${{ env.RUST_NIGHTLY }}-
 
       - name: Build and test the download_only toolchain
         run: |

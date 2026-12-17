@@ -124,9 +124,11 @@ driver-backed action builds `xlsynth-driver` with
 and the system Bitwuzla libraries. If the nightly toolchain is missing,
 `rules_xlsynth` bootstraps a repo-local `rustup` home before installing the driver.
 
-[CI](.github/workflows/ci.yml) builds the default driver and an older release
-in parallel on floating Rust nightly. Each source build logs the compiler revision
-and sccache statistics. The full presubmit uses the release pair in
+[CI](.github/workflows/ci.yml) builds the default driver, an older release,
+and the netlist proof driver in parallel on one pinned Rust nightly. Update
+`RUST_NIGHTLY` in the workflow to change the compiler and its sccache keys
+together. Each build logs the compiler revision and sccache statistics.
+The full presubmit uses the release pair in
 [xlsynth-versions.toml](xlsynth-versions.toml). The older release runs the same
 function/proc conversion tests and a DSLX-to-pipeline smoke test. Run them locally
 with Bazel:
