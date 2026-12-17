@@ -592,7 +592,8 @@ def _declare_bx_stdlib(ctx, driver, runtime, pin):
             set -eu
             driver="$PWD/$1"
             output="$2"
-            export LD_LIBRARY_PATH="$PWD/$3" DYLD_LIBRARY_PATH="$PWD/$3"
+            export LD_LIBRARY_PATH="$PWD/$3${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+            export DYLD_LIBRARY_PATH="$PWD/$3${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
             if [[ "$4" == probe ]]; then
                 help=$("$driver" --help)
                 if [[ "$help" != *export-bx-stdlib* ]]; then
@@ -602,6 +603,7 @@ def _declare_bx_stdlib(ctx, driver, runtime, pin):
             fi
             exec "$driver" export-bx-stdlib --output-dir "$output"
         """,
+        use_default_shell_env = True,
         mnemonic = "BxExportStdlib",
         progress_message = "Exporting BX standard library for {}".format(ctx.label),
     )

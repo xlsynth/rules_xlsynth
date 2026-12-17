@@ -5,7 +5,7 @@
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load(":bx_to_ir.bzl", "BX_SOURCE_ATTRS", "get_bx_source_input")
-load(":bx_toolchain.bzl", "bx_runtime_env", "require_bx_toolchain")
+load(":bx_toolchain.bzl", "bx_runtime_exports", "require_bx_toolchain")
 load(":helpers.bzl", "write_executable_shell_script")
 load(
     ":xls_toolchain.bzl",
@@ -25,10 +25,6 @@ def _run_bx_test(ctx, command, arguments):
     toolchain_file = declare_xls_toolchain_toml(ctx, name = command, toolchain = toolchain, dslx_path = source.dslx_path)
 
     library_path = '"$PWD/"' + shell.quote(paths.dirname(toolchain.libxls.short_path) or ".")
-    env_exports = {
-        name: value + '"${' + name + ":+:$" + name + '}"'
-        for name, value in bx_runtime_env(library_path).items()
-    }
     command_line = [
         "./" + toolchain.driver.short_path,
         "--toolchain=" + toolchain_file.short_path,
@@ -43,7 +39,7 @@ def _run_bx_test(ctx, command, arguments):
         "fi",
         "unset RUNFILES_DIR RUNFILES_MANIFEST_FILE",
     ]
-    script.extend(["export " + name + "=" + value for name, value in env_exports.items()])
+    script.extend(bx_runtime_exports(library_path))
     script.append("exec " + " ".join([shell.quote(arg) for arg in command_line]))
     executable = write_executable_shell_script(
         ctx = ctx,

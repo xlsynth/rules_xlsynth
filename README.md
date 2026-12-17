@@ -419,6 +419,10 @@ pub block example(clk, din: u8) -> u8 {
 
 Bazel exports the library once per selected bundle, only when a BX source
 action needs it. Older drivers still work with explicitly supplied sources.
+If your driver needs extra shared libraries, pass the loader path to both
+build and test actions (for example, `--action_env=LD_LIBRARY_PATH` and
+`--test_env=LD_LIBRARY_PATH` on Linux).
+
 See [the complete example](sample_bx/stdlib_example.bx) for a QuickCheck and
 an invariant. For libraries with project-specific imports, use `deps` for BX
 and `dslx_deps` for DSLX:

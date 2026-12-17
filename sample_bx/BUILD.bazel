@@ -157,6 +157,13 @@ bx_to_ir(
     top = "example",
 )
 
+block_ir_to_sv(
+    name = "stdlib_sv",
+    ir = ":stdlib_ir",
+    lower_ir = True,
+    tags = ["manual"],
+)
+
 bx_test(
     name = "stdlib_test",
     lib = ":stdlib_example",

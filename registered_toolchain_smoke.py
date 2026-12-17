@@ -498,17 +498,26 @@ class RegisteredRuntimeOnlyTest(unittest.TestCase):
             # from the execroot or the location of the generated TOML file.
             write_text_file(driver, """#!/usr/bin/env python3
 import json
+import os
 from pathlib import Path
 import sys
 
 if sys.argv[1] == "--version":
     print("xlsynth-driver 0.92.0")
-elif sys.argv[1] == "export-bx-stdlib":
+    sys.exit(0)
+
+selected, extra = os.environ["LD_LIBRARY_PATH"].split(":", 1)
+assert (Path(selected) / ("libxls.dylib" if sys.platform == "darwin" else "libxls.so")).is_file()
+assert extra == "/extra/driver-libs", extra
+if sys.argv[1] == "export-bx-stdlib":
     dest = Path(sys.argv[sys.argv.index("--output-dir") + 1])
     dest.mkdir(exist_ok=True)
     (dest / "delay_block.bx").write_text("exported")
     (dest / "counter.x").write_text("bundled")
     (dest / "bit_scans.x").write_text("bundled")
+elif sys.argv[2] == "block2sv":
+    assert Path(sys.argv[3]).read_text() == "lowered"
+    print("module example; endmodule")
 else:
     assert sys.argv[2] in ("bx2ir", "bx-test", "bx-prove-quickcheck", "bx-prove-invariant"), sys.argv
     source = Path(sys.argv[3])
@@ -527,10 +536,17 @@ else:
 
             # Keep every BX source and target outside the main workspace.
             workspace = root / "workspace"
+            runtime = create_installed_runtime_bundle(root / "installed_tools", "0.65.2")
+            # Unlike the shell-wrapped driver, opt_main receives a literal env.
+            write_text_file(runtime["tools_root"] / "opt_main", """#!/bin/sh
+set -eu
+test -f "$LD_LIBRARY_PATH/libxls.so" || test -f "$LD_LIBRARY_PATH/libxls.dylib"
+printf lowered > "${3#--output_path=}"
+""", 0o755)
             create_auto_installed_workspace(
                 workspace,
                 RULES_XLSYNTH_REPO_ROOT,
-                create_installed_runtime_bundle(root / "installed_tools", "0.65.2"),
+                runtime,
                 driver_prefix,
                 xls_version = "0.65.2",
                 driver_version = "0.92.0",
@@ -542,7 +558,10 @@ else:
                 dict(os.environ, PATH = minimal_tool_path_env(bazel_path)),
                 [
                     "test", "--test_output=errors",
+                    "--action_env=LD_LIBRARY_PATH=/extra/driver-libs",
+                    "--test_env=LD_LIBRARY_PATH=/extra/driver-libs",
                     "@rules_xlsynth//sample_bx:stdlib_ir",
+                    "@rules_xlsynth//sample_bx:stdlib_sv",
                     "@rules_xlsynth//sample_bx:stdlib_test",
                     "@rules_xlsynth//sample_bx:stdlib_quickcheck_proof_test",
                     "@rules_xlsynth//sample_bx:stdlib_invariant_proof_test",
