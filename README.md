@@ -345,12 +345,12 @@ dslx_to_sv_types(
 ```
 
 The rule writes declarations to `<name>.sv` without a `package` wrapper.
-In [the sample BUILD file](sample/BUILD.bazel), `//sample:write_data_with_types`
-places the declarations from [command.x](sample/command.x) before
-[write_data.sv](sample/write_data.sv) in one compilation unit. The module uses
-`command_t` as its input type and checks the qualified enum member `Op_Write`.
-See the [complete golden module](sample/write_data_with_types.golden.sv) or run
-`bazel test //sample:write_data_with_types_test` to compare it with the build output.
+For example, [`//sample:command_pkg`](sample/BUILD.bazel) generates `command_pkg.sv`
+from [command.x](sample/command.x). [write_data.sv](sample/write_data.sv) includes
+that file to use `command_t` on its input port and `Op_Write` in its logic.
+Run `bazel test //sample:command_pkg_test` to compare the generated interface
+with [command_pkg.golden.sv](sample/command_pkg.golden.sv). To compile the
+module, add `bazel-bin/sample` to your compiler's include path.
 
 `sv_enum_case_naming_policy` is required. Allowed values (matching
 `xlsynth-driver`) are `unqualified` and `enum_qualified`.
