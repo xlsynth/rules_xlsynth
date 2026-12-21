@@ -81,6 +81,34 @@ diff_test(
 )
 
 dslx_library(
+    name = "command",
+    srcs = ["command.x"],
+)
+
+dslx_to_sv_types(
+    name = "command_types",
+    lib = ":command",
+    sv_enum_case_naming_policy = "enum_qualified",
+)
+
+# Put the generated declarations in scope before the module's port list.
+genrule(
+    name = "write_data_with_types",
+    srcs = [
+        ":command_types",
+        "write_data.sv",
+    ],
+    outs = ["write_data_with_types.sv"],
+    cmd = "cat \"$(location :command_types)\" \"$(location write_data.sv)\" > \"$@\"",
+)
+
+diff_test(
+    name = "write_data_with_types_test",
+    file1 = ":write_data_with_types",
+    file2 = "write_data_with_types.golden.sv",
+)
+
+dslx_library(
     name = "sample",
     srcs = ["sample.x"],
     deps = [":imported"],

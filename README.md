@@ -331,7 +331,7 @@ dslx_fmt_test(
 )
 ```
 
-### `dslx_to_sv_types` - create `_pkg.sv` file
+### `dslx_to_sv_types` - generate SystemVerilog type declarations
 
 ```starlark
 load("@rules_xlsynth//:rules.bzl", "dslx_to_sv_types")
@@ -343,6 +343,14 @@ dslx_to_sv_types(
     sv_struct_field_ordering = "as_declared",
 )
 ```
+
+The rule writes declarations to `<name>.sv` without a `package` wrapper.
+In [the sample BUILD file](sample/BUILD.bazel), `//sample:write_data_with_types`
+places the declarations from [command.x](sample/command.x) before
+[write_data.sv](sample/write_data.sv) in one compilation unit. The module uses
+`command_t` as its input type and checks the qualified enum member `Op_Write`.
+See the [complete golden module](sample/write_data_with_types.golden.sv) or run
+`bazel test //sample:write_data_with_types_test` to compare it with the build output.
 
 `sv_enum_case_naming_policy` is required. Allowed values (matching
 `xlsynth-driver`) are `unqualified` and `enum_qualified`.
