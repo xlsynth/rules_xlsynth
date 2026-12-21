@@ -96,6 +96,7 @@ def _dslx_to_pipeline_eco_impl(ctx):
             "--stdout_path",
             output_sv_file.path,
             "dslx2pipeline-eco",
+            "--ir-format=xls-compatible",
             "--dslx_input_file=" + dslx_input.root.path,
             "--dslx_top=" + top_entry,
             "--baseline_unopt_ir=" + baseline_unopt_ir_file.path,

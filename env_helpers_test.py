@@ -12,6 +12,37 @@ import env_helpers
 
 class EnvHelpersTest(unittest.TestCase):
 
+    def test_xls_export_uses_selected_driver_and_preserves_legacy_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = root / "toolchain.toml"
+            config.write_text('[toolchain]\ntool_path = "tools"\n', encoding = "utf-8")
+            source = root / "input file.block.ir"
+            output = root / "output.block.ir"
+            source.write_bytes(b"package original\n")
+            runner = [
+                "runner", "driver", "--driver_path", "selected-driver",
+                "--toolchain", str(config), "--stdout_path", str(output),
+            ]
+            flag = "--ir-format=xls-compatible"
+            for command in ["ir-round-trip", "dslx2pipeline", "dslx2pipeline-eco"]:
+                with self.subTest(command = command):
+                    args = runner + [command, flag, str(source)]
+                    with mock.patch.object(env_helpers.subprocess, "check_output", return_value = b"--ir-format <format>") as help_cmd, \
+                            mock.patch.object(env_helpers, "_run_subprocess", return_value = 17) as run:
+                        self.assertEqual(env_helpers.main(args), 17)
+                        self.assertEqual(help_cmd.call_args[0][0], ["selected-driver", "--toolchain=" + str(config), command, "--help"])
+                        self.assertEqual(run.call_args[0][0][-3:], [command, flag, str(source)])
+
+                    with mock.patch.object(env_helpers.subprocess, "check_output", return_value = b"legacy help"), \
+                            mock.patch.object(env_helpers, "_run_subprocess", return_value = 0) as run:
+                        self.assertEqual(env_helpers.main(args), 0)
+                        if command == "ir-round-trip":
+                            run.assert_not_called()
+                            self.assertEqual(output.read_bytes(), source.read_bytes())
+                        else:
+                            self.assertEqual(run.call_args[0][0][-2:], [command, str(source)])
+
     def test_native_conversion_forwards_config_and_preserves_arguments(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
