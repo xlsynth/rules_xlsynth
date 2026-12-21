@@ -331,7 +331,12 @@ dslx_fmt_test(
 )
 ```
 
-### `dslx_to_sv_types` - generate SystemVerilog type declarations
+### `dslx_to_sv_types` - create `_pkg.sv` file
+
+By convention, a `_pkg.sv` file provides shared interface types for the
+SystemVerilog modules in the same directory. Name the target with a `_pkg`
+suffix to follow this convention. The rule writes declarations to `<name>.sv`
+without an enclosing `package`.
 
 ```starlark
 load("@rules_xlsynth//:rules.bzl", "dslx_to_sv_types")
@@ -344,7 +349,6 @@ dslx_to_sv_types(
 )
 ```
 
-The rule writes declarations to `<name>.sv` without a `package` wrapper.
 For example, [`//sample:command_pkg`](sample/BUILD.bazel) generates `command_pkg.sv`
 from [command.x](sample/command.x). [write_data.sv](sample/write_data.sv) includes
 that file to use `command_t` on its input port and `Op_Write` in its logic.
