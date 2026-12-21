@@ -81,6 +81,23 @@ diff_test(
 )
 
 dslx_library(
+    name = "command",
+    srcs = ["command.x"],
+)
+
+dslx_to_sv_types(
+    name = "command_pkg",
+    lib = ":command",
+    sv_enum_case_naming_policy = "enum_qualified",
+)
+
+diff_test(
+    name = "command_pkg_test",
+    file1 = ":command_pkg",
+    file2 = ":command_pkg.golden.sv",
+)
+
+dslx_library(
     name = "sample",
     srcs = ["sample.x"],
     deps = [":imported"],

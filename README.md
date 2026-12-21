@@ -333,6 +333,11 @@ dslx_fmt_test(
 
 ### `dslx_to_sv_types` - create `_pkg.sv` file
 
+By convention, a `_pkg.sv` file provides shared interface types for the
+SystemVerilog modules in the same directory. Name the target with a `_pkg`
+suffix to follow this convention. The rule writes declarations to `<name>.sv`
+without an enclosing `package`.
+
 ```starlark
 load("@rules_xlsynth//:rules.bzl", "dslx_to_sv_types")
 
@@ -343,6 +348,13 @@ dslx_to_sv_types(
     sv_struct_field_ordering = "as_declared",
 )
 ```
+
+For example, [`//sample:command_pkg`](sample/BUILD.bazel) generates `command_pkg.sv`
+from [command.x](sample/command.x). [write_data.sv](sample/write_data.sv) includes
+that file to use `command_t` on its input port and `Op_Write` in its logic.
+Run `bazel test //sample:command_pkg_test` to compare the generated interface
+with [command_pkg.golden.sv](sample/command_pkg.golden.sv). To compile the
+module, add `bazel-bin/sample` to your compiler's include path.
 
 `sv_enum_case_naming_policy` is required. Allowed values (matching
 `xlsynth-driver`) are `unqualified` and `enum_qualified`.
