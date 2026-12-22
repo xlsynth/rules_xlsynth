@@ -1,0 +1,19 @@
+package sample
+
+file_number 0 "sample/sample.x"
+
+#[signature("""module_name: "__sample__main" data_ports { direction: PORT_DIRECTION_OUTPUT name: "out" width: 32 type { type_enum: BITS bit_count: 32 } } clock_name: "clk" reset { name: "rst" asynchronous: false active_low: false } pipeline { latency: 2 initiation_interval: 1 pipeline_control { valid { input_name: "input_valid" output_name: "output_valid" } } } """)]
+top block __sample__main(clk: clock, rst: bits[1], output_valid: bits[1], out: bits[32]) {
+  #![reset(port="rst", asynchronous=false, active_low=false)]
+  reg output_valid__output_flop(bits[1], reset_value=0)
+  reg out__output_flop(bits[32], reset_value=0)
+  rst: bits[1] = input_port(name=rst, id=23)
+  literal.25: bits[32] = literal(value=42, id=25, pos=[(0,5,24)])
+  stage_outputs_valid_0: bits[1] = literal(value=1, id=34)
+  output_valid__output_flop_write: () = register_write(stage_outputs_valid_0, register=output_valid__output_flop, reset=rst, id=29)
+  out__output_flop_write: () = register_write(literal.25, register=out__output_flop, reset=rst, id=33, pos=[(0,5,24)])
+  output_valid__output_flop_read: bits[1] = register_read(register=output_valid__output_flop, id=24)
+  out__output_flop_read: bits[32] = register_read(register=out__output_flop, id=26, pos=[(0,5,24)])
+  output_valid: () = output_port(output_valid__output_flop_read, name=output_valid, id=30)
+  out: () = output_port(out__output_flop_read, name=out, id=32)
+}

@@ -7,6 +7,9 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load(
     "//:rules.bzl",
+    "block_ir_to_sv",
+    "bx_library",
+    "bx_to_ir",
     "dslx_fmt_test",
     "dslx_library",
     "dslx_prove_quickcheck_test",
@@ -247,6 +250,12 @@ diff_test(
     file2 = ":sample_main_sv.opt.golden.ir",
 )
 
+diff_test(
+    name = "sample_main_sv_block_ir_test",
+    file1 = ":sample_main_sv.block.ir",
+    file2 = ":sample_main_sv.block.golden.ir",
+)
+
 # Prove the unoptimized and optimized IRs are equivalent.
 ir_prove_equiv_test(
     name = "sample_main_sv_ir_prove_equiv_test",
@@ -292,6 +301,60 @@ diff_test(
     name = "sample_main_sv_noflops_test",
     file1 = ":sample_main_sv_noflops",
     file2 = ":sample_main_sv_noflops.golden.sv",
+)
+
+# Consume BlockIrInfo with both the mangled DSLX name and a module_name override.
+block_ir_to_sv(
+    name = "sample_main_from_block_ir",
+    ir = ":sample_main_sv",
+)
+
+block_ir_to_sv(
+    name = "noflops_from_block_ir",
+    ir = ":sample_main_sv_noflops",
+)
+
+# XLS releases differ on whether the block name retains the leading zeros.
+dslx_to_pipeline(
+    name = "numbered_pipeline",
+    delay_model = "unit",
+    flop_inputs = False,
+    flop_outputs = False,
+    lib = ":sample",
+    module_name = "pipeline__007",
+    pipeline_stages = 1,
+    top = "main",
+)
+
+block_ir_to_sv(
+    name = "numbered_from_block_ir",
+    ir = ":numbered_pipeline",
+)
+
+build_test(
+    name = "pipeline_block_ir_provider_test",
+    targets = [
+        ":sample_main_from_block_ir",
+        ":noflops_from_block_ir",
+        ":numbered_from_block_ir",
+    ],
+)
+
+bx_library(
+    name = "pipeline_wrapper",
+    srcs = ["pipeline_wrapper.bx"],
+)
+
+bx_to_ir(
+    name = "pipeline_wrapper_ir",
+    lib = ":pipeline_wrapper",
+    link_ir = ":sample_main_sv_noflops",
+    top = "wrapper",
+)
+
+build_test(
+    name = "pipeline_link_ir_test",
+    targets = [":pipeline_wrapper_ir"],
 )
 
 # -- formatting test

@@ -6,6 +6,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//:ir_provider.bzl", "IrInfo")
 load(
     "//:rules.bzl",
+    "BlockIrInfo",
     "DslxInfo",
     "dslx_library",
     "dslx_prove_quickcheck_test",
@@ -43,6 +44,11 @@ def _action_root_test_impl(ctx):
     if DslxInfo in target:
         asserts.equals(env, ctx.file.root, target[DslxInfo].root)
         asserts.equals(env, _source_paths(ctx.files.sources), _source_paths(target[DslxInfo].transitive_srcs.to_list()))
+    if ctx.attr.command == "dslx2pipeline":
+        block = target[BlockIrInfo]
+        asserts.equals(env, "__root__main", block.top)
+        asserts.equals(env, "root_pipeline.block.ir", block.ir_file.basename)
+        asserts.equals(env, ["root_pipeline.sv"], [f.basename for f in target[DefaultInfo].files.to_list()])
     if ctx.attr.command == "ir_converter_main":
         optimizers = [a for a in analysistest.target_actions(env) if "opt_main" in (a.argv or [])]
         asserts.equals(env, 1, len(optimizers))

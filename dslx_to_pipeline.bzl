@@ -1,9 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 
+load(":block_ir_provider.bzl", "BlockIrInfo")
 load(":dslx_provider.bzl", "DslxInfo")
-load(":helpers.bzl", "get_dslx_input")
 load(":env_helpers.bzl", "python_runner_source")
+load(":helpers.bzl", "get_dslx_input", "mangle_dslx_name")
 load(":xls_toolchain.bzl", "XlsArtifactBundleInfo", "declare_xls_toolchain_toml", "get_driver_artifact_inputs", "get_selected_driver_toolchain")
+
+def _block_top(name):
+    # Defer to the package's top marker when XLS may rewrite the identifier.
+    # In particular, some releases turn pipeline__007 into pipeline__7.
+    if name[0].isdigit() or not all([c == "_" or c.isalnum() for c in name.elems()]):
+        return ""
+    prefix, separator, suffix = name.rpartition("__")
+    if separator and suffix.isdigit() and (not prefix or suffix.startswith("0")):
+        return ""
+    return name
 
 def _dslx_to_pipeline_impl(ctx):
     dslx_input = get_dslx_input(ctx)
@@ -59,6 +70,7 @@ def _dslx_to_pipeline_impl(ctx):
     output_sv_file = ctx.outputs.sv_file
     output_unopt_ir_file = ctx.outputs.unopt_ir_file
     output_opt_ir_file = ctx.outputs.opt_ir_file
+    output_block_ir_file = ctx.outputs.block_ir_file
 
     runner = ctx.actions.declare_file(ctx.label.name + "_runner.py")
     ctx.actions.write(output = runner, content = python_runner_source(), is_executable = True)
@@ -76,7 +88,7 @@ def _dslx_to_pipeline_impl(ctx):
             ["ir_converter_main", "opt_main", "codegen_main"],
         ),
         executable = runner,
-        outputs = [output_sv_file, output_unopt_ir_file, output_opt_ir_file],
+        outputs = [output_sv_file, output_unopt_ir_file, output_opt_ir_file, output_block_ir_file],
         arguments = [
             "driver",
             "--driver_path",
@@ -92,13 +104,16 @@ def _dslx_to_pipeline_impl(ctx):
             "--dslx_top=" + top_entry,
             "--output_unopt_ir=" + output_unopt_ir_file.path,
             "--output_opt_ir=" + output_opt_ir_file.path,
+            "--output_block_ir_path=" + output_block_ir_file.path,
         ] + passthrough,
         use_default_shell_env = False,
     )
 
-    return DefaultInfo(
-        files = depset(direct = [output_sv_file]),
-    )
+    module_name = ctx.attr.module_name or mangle_dslx_name(dslx_input.root.basename, top_entry)
+    return [
+        BlockIrInfo(ir_file = output_block_ir_file, top = _block_top(module_name)),
+        DefaultInfo(files = depset([output_sv_file])),
+    ]
 
 DslxToPipelineAttrs = {
     "lib": attr.label(
@@ -166,18 +181,18 @@ DslxToPipelineAttrs = {
     ),
 }
 
-# Keep the public rule signature stable
 DslxToPipelineOutputs = {
     "sv_file": "%{name}.sv",
     "unopt_ir_file": "%{name}.unopt.ir",
     "opt_ir_file": "%{name}.opt.ir",
+    "block_ir_file": "%{name}.block.ir",
 }
 
-
 dslx_to_pipeline = rule(
-    doc = "Convert a DSLX file to SystemVerilog type definitions",
+    doc = "Generate a SystemVerilog pipeline, function IR, and lowered Block IR from DSLX.",
     implementation = _dslx_to_pipeline_impl,
     attrs = DslxToPipelineAttrs,
     outputs = DslxToPipelineOutputs,
+    provides = [BlockIrInfo],
     toolchains = ["//:toolchain_type"],
 )

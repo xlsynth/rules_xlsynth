@@ -410,6 +410,43 @@ Producing proc IR does not add proc support to function-only consumers such as
 consumer's input contract before passing a proc package. This rule produces IR;
 it does not simulate proc execution or schedule a proc network into RTL.
 
+### `dslx_to_pipeline` - generate a pipeline and its Block IR
+
+`dslx_to_pipeline` keeps `<name>.sv` as its only default output. The same
+action also writes `<name>.unopt.ir` and `<name>.opt.ir` (function IR) and
+`<name>.block.ir` (the scheduled pipeline with explicit ports and registers).
+For example, build `//sample:sample_main_sv.block.ir` to get the Block IR directly.
+
+The pipeline target provides `BlockIrInfo` with the Block IR file (`ir_file`)
+and generated block name (`top`). XLS derives the name from `module_name` or,
+by default, the mangled DSLX function name. When XLS may rewrite the name
+(for example, `pipeline__007`), `top` is empty: use the package's `top block`
+marker. You can pass the pipeline target directly to BX's `link_ir` attribute
+or to `block_ir_to_sv`:
+
+```starlark
+load("@rules_xlsynth//:rules.bzl", "block_ir_to_sv", "dslx_to_pipeline")
+
+dslx_to_pipeline(
+    name = "pipelined_main",
+    delay_model = "unit",
+    lib = ":my_dslx_library",
+    pipeline_stages = 2,
+    top = "main",
+)
+
+block_ir_to_sv(
+    name = "from_block_ir",
+    ir = ":pipelined_main",
+)
+```
+
+The rule preserves the native XLS dump. The example above works with the
+repository's pinned driver 0.83.0 and XLS 0.62.0. With driver 0.92.0 / XLS
+0.65.2 and driver 0.96.0 / XLS 0.67.0, `block2sv` rejects `pos` metadata on
+register declarations. The pipeline still emits both files, and the matching
+XLS `block_to_verilog_main` accepts the Block IR.
+
 ### BX libraries, Block IR, and SystemVerilog
 
 BX describes RTL with explicit registers, enables, feedback, and block

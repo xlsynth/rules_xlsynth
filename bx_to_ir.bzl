@@ -17,7 +17,8 @@ BX_SOURCE_ATTRS = {
     ),
     "link_ir": attr.label(
         doc = "Optional IR package providing BX extern declarations. An IrInfo target supplies its unoptimized package.",
-        allow_files = [".ir"],
+        # BlockIrInfo targets may default to .sv. _link_ir_file checks plain files.
+        allow_files = True,
     ),
     "reset_active_low": attr.bool(
         doc = "Use active-low reset throughout the compiled block hierarchy.",

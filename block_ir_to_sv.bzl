@@ -68,7 +68,8 @@ block_ir_to_sv = rule(
     implementation = _block_ir_to_sv_impl,
     attrs = {
         "ir": attr.label(
-            allow_files = [".ir"],
+            # BlockIrInfo targets may default to .sv. Check plain files in the implementation.
+            allow_files = True,
             doc = "A BlockIrInfo target or a single package-form XLS IR file.",
             mandatory = True,
         ),
