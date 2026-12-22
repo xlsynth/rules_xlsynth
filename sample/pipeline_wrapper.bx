@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+
+extern block noflops(clk) -> u32;
+
+pub block wrapper(clk) -> u32 {
+    let result = noflops();
+    result
+}
